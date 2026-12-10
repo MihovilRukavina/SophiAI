@@ -7,7 +7,7 @@ ACTION_TOOLS = {"change_plan", "reschedule_technician", "open_ticket"}
 
 
 def test_every_tool_has_a_unique_name_and_a_description():
-    assert len({tool.name for tool in TOOLS}) == len(TOOLS) == 9
+    assert len({tool.name for tool in TOOLS}) == len(TOOLS) == 10
     assert all(tool.description.strip() for tool in TOOLS)
 
 

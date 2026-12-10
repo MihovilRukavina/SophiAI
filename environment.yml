@@ -13,6 +13,8 @@ dependencies:
       - anthropic
       - sqlalchemy
       - pyyaml
+      - chromadb
+      - sentence-transformers  # pulls in torch; the model downloads on first use
       - httpx  # needed by FastAPI's TestClient
       - pytest
       - ruff

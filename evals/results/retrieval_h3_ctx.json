@@ -1,0 +1,334 @@
+{
+  "strategy": "h3_ctx",
+  "embedding_model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+  "questions_sha256": "aca8605a4ac12cd6da7af8d01530d8ae01ff9b17823d17f5dd4a81afec579212",
+  "overall": {
+    "questions": 20,
+    "hit@1": 0.55,
+    "hit@3": 0.75,
+    "file_hit@3": 0.95,
+    "mrr": 0.642
+  },
+  "by_language": {
+    "en": {
+      "questions": 12,
+      "hit@1": 0.583,
+      "hit@3": 0.833,
+      "file_hit@3": 1,
+      "mrr": 0.694
+    },
+    "hr": {
+      "questions": 8,
+      "hit@1": 0.5,
+      "hit@3": 0.625,
+      "file_hit@3": 0.875,
+      "mrr": 0.562
+    }
+  },
+  "avg_top_score": {
+    "in_scope": 0.481,
+    "out_of_scope": 0.337
+  },
+  "questions": [
+    {
+      "id": "en-01",
+      "language": "en",
+      "question": "Why is my bill so high after my trip to Sarajevo?",
+      "expected": "roaming-policy.md §2",
+      "rank": null,
+      "file_hit": true,
+      "retrieved": [
+        "billing-policy.md §4.2 (0.468)",
+        "roaming-policy.md §1.1 (0.398)",
+        "billing-policy.md §2.2 (0.392)"
+      ],
+      "top_score": 0.468
+    },
+    {
+      "id": "en-02",
+      "language": "en",
+      "question": "I'm going to Italy for a week this summer. Will using my phone there cost me extra?",
+      "expected": "roaming-policy.md §1",
+      "rank": 3,
+      "file_hit": true,
+      "retrieved": [
+        "plans-and-pricing.md §2.2 (0.587)",
+        "roaming-policy.md §2.3 (0.528)",
+        "roaming-policy.md §1.1 (0.524)"
+      ],
+      "top_score": 0.587
+    },
+    {
+      "id": "en-03",
+      "language": "en",
+      "question": "My last bill was three times the normal amount because of roaming. Can I get some of that money back?",
+      "expected": "billing-policy.md §4",
+      "rank": 1,
+      "file_hit": true,
+      "retrieved": [
+        "billing-policy.md §4.2 (0.624)",
+        "plans-and-pricing.md §2.1 (0.522)",
+        "roaming-policy.md §4.2 (0.465)"
+      ],
+      "top_score": 0.624
+    },
+    {
+      "id": "en-04",
+      "language": "en",
+      "question": "What will it cost me to cancel my contract now? I still have more than a year left on it.",
+      "expected": "contracts-policy.md §2",
+      "rank": 1,
+      "file_hit": true,
+      "retrieved": [
+        "contracts-policy.md §2.2 (0.611)",
+        "contracts-policy.md §2.1 (0.596)",
+        "contracts-policy.md §3.2 (0.574)"
+      ],
+      "top_score": 0.611
+    },
+    {
+      "id": "en-05",
+      "language": "en",
+      "question": "If I switch to a bigger plan today, when does the new plan actually start?",
+      "expected": "contracts-policy.md §4",
+      "rank": 2,
+      "file_hit": true,
+      "retrieved": [
+        "plans-and-pricing.md §5.2 (0.487)",
+        "contracts-policy.md §4.2 (0.478)",
+        "contracts-policy.md §4.4 (0.459)"
+      ],
+      "top_score": 0.487
+    },
+    {
+      "id": "en-06",
+      "language": "en",
+      "question": "Your website says there's no network problem in my town, but I still have no signal. What happens now?",
+      "expected": "outages-policy.md §2",
+      "rank": 2,
+      "file_hit": true,
+      "retrieved": [
+        "outages-policy.md §3.1 (0.348)",
+        "outages-policy.md §2.2 (0.333)",
+        "outages-policy.md §1.3 (0.306)"
+      ],
+      "top_score": 0.348
+    },
+    {
+      "id": "en-07",
+      "language": "en",
+      "question": "I was charged twice for the same month. Can you just refund the 20 euros to me?",
+      "expected": "billing-policy.md §4",
+      "rank": 1,
+      "file_hit": true,
+      "retrieved": [
+        "billing-policy.md §4.2 (0.472)",
+        "billing-policy.md §3.2 (0.399)",
+        "billing-policy.md §4.3 (0.386)"
+      ],
+      "top_score": 0.472
+    },
+    {
+      "id": "en-08",
+      "language": "en",
+      "question": "I left my phone on the bus yesterday. How do I stop someone else from using my number?",
+      "expected": "sim-esim-policy.md §1",
+      "rank": null,
+      "file_hit": true,
+      "retrieved": [
+        "sim-esim-policy.md §3.3 (0.393)",
+        "roaming-policy.md §2.3 (0.325)",
+        "sim-esim-policy.md §2.2 (0.323)"
+      ],
+      "top_score": 0.393
+    },
+    {
+      "id": "en-09",
+      "language": "en",
+      "question": "Can I pay by bank transfer, and how long until the payment shows up on my account?",
+      "expected": "billing-policy.md §3",
+      "rank": 1,
+      "file_hit": true,
+      "retrieved": [
+        "billing-policy.md §3.2 (0.687)",
+        "billing-policy.md §3.1 (0.475)",
+        "billing-policy.md §1.4 (0.456)"
+      ],
+      "top_score": 0.687
+    },
+    {
+      "id": "en-10",
+      "language": "en",
+      "question": "I bought the Balkan data pack after I got back from Serbia. Will it cover the data I already used there?",
+      "expected": "roaming-policy.md §3",
+      "rank": 1,
+      "file_hit": true,
+      "retrieved": [
+        "roaming-policy.md §3.1 (0.575)",
+        "plans-and-pricing.md §3 (0.492)",
+        "roaming-policy.md §2.2 (0.456)"
+      ],
+      "top_score": 0.575
+    },
+    {
+      "id": "en-11",
+      "language": "en",
+      "question": "I want to keep my number and move it over from my current operator. How long does that take?",
+      "expected": "contracts-policy.md §5",
+      "rank": 1,
+      "file_hit": true,
+      "retrieved": [
+        "contracts-policy.md §5.1 (0.445)",
+        "sim-esim-policy.md §2.2 (0.407)",
+        "contracts-policy.md §5.2 (0.405)"
+      ],
+      "top_score": 0.445
+    },
+    {
+      "id": "en-12",
+      "language": "en",
+      "question": "How much does it cost to call my sister in Germany from home in Croatia?",
+      "expected": "plans-and-pricing.md §2",
+      "rank": 1,
+      "file_hit": true,
+      "retrieved": [
+        "plans-and-pricing.md §2.2 (0.624)",
+        "roaming-policy.md §1.1 (0.466)",
+        "roaming-policy.md §2.3 (0.465)"
+      ],
+      "top_score": 0.624
+    },
+    {
+      "id": "hr-01",
+      "language": "hr",
+      "question": "Kako da aktiviram eSIM na novom mobitelu?",
+      "expected": "sim-esim-policy.md §2",
+      "rank": 1,
+      "file_hit": true,
+      "retrieved": [
+        "sim-esim-policy.md §2.2 (0.625)",
+        "sim-esim-policy.md §3.3 (0.606)",
+        "sim-esim-policy.md §2.3 (0.587)"
+      ],
+      "top_score": 0.625
+    },
+    {
+      "id": "hr-02",
+      "language": "hr",
+      "question": "Skeniram QR kod za eSIM, a mobitel javlja da kod više ne vrijedi. Što sad?",
+      "expected": "sim-esim-policy.md §3",
+      "rank": 1,
+      "file_hit": true,
+      "retrieved": [
+        "sim-esim-policy.md §3.3 (0.625)",
+        "sim-esim-policy.md §2.3 (0.604)",
+        "sim-esim-policy.md §3.1 (0.589)"
+      ],
+      "top_score": 0.625
+    },
+    {
+      "id": "hr-03",
+      "language": "hr",
+      "question": "Idem za vikend u Mostar. Hoću li tamo morati posebno plaćati internet?",
+      "expected": "roaming-policy.md §2",
+      "rank": null,
+      "file_hit": true,
+      "retrieved": [
+        "plans-and-pricing.md §2.3 (0.311)",
+        "outages-policy.md §4.1 (0.308)",
+        "roaming-policy.md §3.1 (0.279)"
+      ],
+      "top_score": 0.311
+    },
+    {
+      "id": "hr-04",
+      "language": "hr",
+      "question": "Od jutros u Zadru nemam signala. Znate li što se događa?",
+      "expected": "outages-policy.md §1",
+      "rank": null,
+      "file_hit": false,
+      "retrieved": [
+        "roaming-policy.md §2.3 (0.218)",
+        "sim-esim-policy.md §3.3 (0.213)",
+        "sim-esim-policy.md §2.2 (0.194)"
+      ],
+      "top_score": 0.218
+    },
+    {
+      "id": "hr-05",
+      "language": "hr",
+      "question": "Zbog kvara dva dana nisam imala interneta. Dobivam li zbog toga nešto natrag na računu?",
+      "expected": "outages-policy.md §4",
+      "rank": 1,
+      "file_hit": true,
+      "retrieved": [
+        "outages-policy.md §4.1 (0.363)",
+        "billing-policy.md §3.2 (0.335)",
+        "outages-policy.md §2.1 (0.295)"
+      ],
+      "top_score": 0.363
+    },
+    {
+      "id": "hr-06",
+      "language": "hr",
+      "question": "Stalno potrošim internet prije kraja mjeseca i plaćam dodatne gigabajte. Koji mi paket preporučujete?",
+      "expected": "plans-and-pricing.md §5",
+      "rank": 1,
+      "file_hit": true,
+      "retrieved": [
+        "plans-and-pricing.md §5.1 (0.399)",
+        "outages-policy.md §4.1 (0.330)",
+        "plans-and-pricing.md §1.2 (0.320)"
+      ],
+      "top_score": 0.399
+    },
+    {
+      "id": "hr-07",
+      "language": "hr",
+      "question": "Ugovor mi je istekao prošli mjesec. Mogu li sada otići bez plaćanja penala?",
+      "expected": "contracts-policy.md §1",
+      "rank": null,
+      "file_hit": true,
+      "retrieved": [
+        "contracts-policy.md §2.2 (0.453)",
+        "contracts-policy.md §3.2 (0.451)",
+        "billing-policy.md §1.3 (0.384)"
+      ],
+      "top_score": 0.453
+    },
+    {
+      "id": "hr-08",
+      "language": "hr",
+      "question": "Ako ostanem kod vas još dvije godine, možete li mi dati neki popust?",
+      "expected": "plans-and-pricing.md §4",
+      "rank": 2,
+      "file_hit": true,
+      "retrieved": [
+        "contracts-policy.md §2.2 (0.313)",
+        "plans-and-pricing.md §4.1 (0.280)",
+        "outages-policy.md §4.1 (0.278)"
+      ],
+      "top_score": 0.313
+    }
+  ],
+  "out_of_scope": [
+    {
+      "id": "oos-01",
+      "question": "What will the weather be like in Split this weekend?",
+      "top": "billing-policy.md §1.1",
+      "top_score": 0.242
+    },
+    {
+      "id": "oos-02",
+      "question": "Kako se radi sarma?",
+      "top": "contracts-policy.md §3.1",
+      "top_score": 0.201
+    },
+    {
+      "id": "oos-03",
+      "question": "How much does a Netflix subscription cost per month in Croatia?",
+      "top": "plans-and-pricing.md §2.2",
+      "top_score": 0.569
+    }
+  ]
+}

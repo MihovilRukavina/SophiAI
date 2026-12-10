@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, ValidationError
 
-from tools import actions, escalation, read
+from tools import actions, escalation, rag_search, read
 from tools.context import ToolContext, error
 
 log = logging.getLogger(__name__)
@@ -81,6 +81,18 @@ TOOLS = [
         "time, do not open a ticket and do not escalate.",
         input_model=read.OutageArgs,
         handler=read.check_outage,
+    ),
+    ToolSpec(
+        name="rag_search",
+        description="Search the AdriaTel policy documents (billing, contracts, plans and prices, "
+        "roaming, outages, SIM and eSIM) and return the most relevant sections. Use it for any "
+        "question about policies, prices, rules or procedures, in English or Croatian, before "
+        "answering. Not for the customer's own data: use get_current_plan or "
+        "get_bill_breakdown for that. Base the answer only on the returned text and always "
+        "cite the source of each section you use, e.g. (roaming-policy.md §2). If nothing "
+        "relevant comes back, say you are not sure and offer a human agent.",
+        input_model=rag_search.RagSearchArgs,
+        handler=rag_search.rag_search,
     ),
     ToolSpec(
         name="change_plan",

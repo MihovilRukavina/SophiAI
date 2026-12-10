@@ -1,6 +1,8 @@
-"""Shared fixtures for the sophiAI tool tests. Each test gets a fresh temporary database
-seeded by the real seed script, so tests that change data cannot affect each other."""
+"""Shared fixtures for the sophiAI tests. Each test gets a fresh temporary database (and
+policy index), so tests that change data cannot affect each other."""
 
+import re
+import zlib
 from datetime import datetime
 
 import pytest
@@ -10,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.db import make_engine
 from app.models import Customer
 from app.seed import seed
+from rag.index import build_index
 from tools.context import ToolContext
 
 
@@ -31,3 +34,27 @@ def ctx_for(session):
         return ToolContext(session, customer_id, conversation_id, now=lambda: now)
 
     return make
+
+
+def fake_embed(texts: list[str]) -> list[list[float]]:
+    """Bag of words hashed into 256 buckets: deterministic, instant, no model download."""
+    vectors = []
+    for text in texts:
+        vector = [0.0] * 256
+        for word in re.findall(r"\w+", text.lower()):
+            vector[zlib.crc32(word.encode()) % 256] += 1
+        vectors.append(vector)
+    return vectors
+
+
+@pytest.fixture
+def embed():
+    return fake_embed
+
+
+@pytest.fixture
+def policy_index(tmp_path):
+    """A temporary Chroma dir with the h2 index built by fake_embed. Returns the dir."""
+    chroma_dir = tmp_path / "chroma"
+    build_index("h2", embed=fake_embed, chroma_dir=chroma_dir)
+    return chroma_dir
