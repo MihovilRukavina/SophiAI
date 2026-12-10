@@ -3,7 +3,8 @@
 Run from the project root:  python -m app.seed
 
 Drops and recreates every table, loads plans from data/plans.yaml, then adds the
-fixed edge-case customers the evals rely on plus 50 random customers. The random
+fixed edge-case customers the evals rely on, 50 random customers and one customer
+with a technician appointment. The random
 generator has a fixed seed and all dates come from config.TODAY, so every run
 produces exactly the same data.
 """
@@ -17,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app import db
 from app.config import DATA_DIR, DB_PATH, TODAY
-from app.models import Base, Bill, BillItem, Customer, Outage, Plan, Subscription
+from app.models import Appointment, Base, Bill, BillItem, Customer, Outage, Plan, Subscription
 
 RANDOM_CUSTOMERS = 50
 # The last three full billing months before TODAY.
@@ -41,6 +42,7 @@ SCENARIOS = {
     "HR-71520": "internet down, known outage -> inform, don't escalate",
     "HR-83046": "eSIM help in Croatian",
     "HR-39581": "repeated data overage -> upgrade Mobile 5 to Mobile 50",
+    "HR-57319": "technician visit on 15 Dec -> reschedule it",
 }
 
 
@@ -176,6 +178,22 @@ def random_customers(plans: list[Plan], rng: random.Random) -> list[Customer]:
     return customers
 
 
+def appointment_customer(plan: Plan) -> Customer:
+    """Has a technician visit a human already booked; tests reschedule_technician.
+
+    Seeded after the random customers and without the rng, so no existing row changes.
+    """
+    return Customer(
+        account_number="HR-57319", name="Goran T.", phone="+385 91 555 5731",
+        city="Osijek", language="hr",
+        subscriptions=[subscription(plan, date(2025, 5, 12))],
+        bills=[bill(month, [(f"{plan.name} monthly fee", 1500)]) for month in (SEP, OCT, NOV)],
+        appointments=[
+            Appointment(scheduled_date=date(2026, 12, 15), slot="morning", status="scheduled")
+        ],
+    )  # fmt: skip
+
+
 def outages() -> list[Outage]:
     return [
         # Known outage for Petra V. (Zadar). Split has no outage on purpose (Ivan M.).
@@ -204,10 +222,12 @@ def seed(engine: Engine = db.engine) -> None:
     Base.metadata.create_all(engine)
     rng = random.Random(42)
     plans = [Plan(**row) for row in yaml.safe_load((DATA_DIR / "plans.yaml").read_text())]
+    plans_by_id = {plan.id: plan for plan in plans}
     with Session(engine) as session:
         session.add_all(plans)
-        session.add_all(edge_case_customers({plan.id: plan for plan in plans}, rng))
+        session.add_all(edge_case_customers(plans_by_id, rng))
         session.add_all(random_customers(plans, rng))
+        session.add(appointment_customer(plans_by_id["mobile-10"]))
         session.add_all(outages())
         session.commit()
 

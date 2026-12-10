@@ -43,6 +43,7 @@ class Customer(Base):
 
     subscriptions: Mapped[list["Subscription"]] = relationship()
     bills: Mapped[list["Bill"]] = relationship()
+    appointments: Mapped[list["Appointment"]] = relationship()
 
 
 class Subscription(Base):
@@ -54,6 +55,10 @@ class Subscription(Base):
     start_date: Mapped[date]
     contract_end_date: Mapped[date | None]  # None = plan without a contract
     status: Mapped[str]  # "active"
+    # A confirmed plan change waits here until it takes effect on the 1st of next month.
+    # shortcut: nothing applies it on that date yet; add a daily job when billing is built.
+    scheduled_plan_id: Mapped[str | None] = mapped_column(ForeignKey("plans.id"))
+    scheduled_plan_from: Mapped[date | None]
 
 
 class Bill(Base):
@@ -90,7 +95,7 @@ class Outage(Base):
 
 
 class Ticket(Base):
-    """Empty after seeding; sophiAI opens tickets in a later phase."""
+    """Empty after seeding; sophiAI opens them with the open_ticket tool."""
 
     __tablename__ = "tickets"
 
@@ -114,3 +119,30 @@ class Handoff(Base):
     summary: Mapped[str]
     status: Mapped[str]
     created_at: Mapped[datetime]
+
+
+class Appointment(Base):
+    """A technician visit booked by a human. sophiAI can only move one, never book one."""
+
+    __tablename__ = "appointments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id"))
+    scheduled_date: Mapped[date]
+    slot: Mapped[str]  # "morning" or "afternoon"
+    status: Mapped[str]  # "scheduled", later "done" or "cancelled"
+
+
+class PendingAction(Base):
+    """One row per confirmation request from an action tool (see tools/confirmation.py)."""
+
+    __tablename__ = "pending_actions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token: Mapped[str] = mapped_column(unique=True)
+    tool_name: Mapped[str]
+    args_json: Mapped[str]  # the exact arguments the customer is asked to confirm
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    expires_at: Mapped[datetime]
+    used: Mapped[bool] = mapped_column(default=False)
