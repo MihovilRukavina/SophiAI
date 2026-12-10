@@ -1,0 +1,17 @@
+name: SophiAI
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      - fastapi
+      - uvicorn[standard]
+      - pydantic
+      - python-dotenv
+      - anthropic
+      - httpx  # needed by FastAPI's TestClient
+      - pytest
+      - ruff
+      - pre-commit
