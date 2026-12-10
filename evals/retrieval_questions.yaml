@@ -1,0 +1,125 @@
+# sophiAI retrieval eval: which policy section should a customer question find?
+#
+# FROZEN on 2026-12-10, before any retrieval run. Do not edit questions or expected sections
+# to make a strategy look better: evals/retrieval.py records this file's sha256 in every result.
+#
+# expected_section is the TOP-LEVEL section id ("2" for "## 2. ..."), so a finer chunk such as
+# "2.1" still counts as a hit for section 2. Questions are phrased the way customers write,
+# not copied from the documents.
+
+in_scope:
+  # English (12)
+  - id: en-01
+    language: en
+    question: Why is my bill so high after my trip to Sarajevo?
+    expected_file: roaming-policy.md
+    expected_section: "2"  # Bosnia and Herzegovina is not in the EU
+  - id: en-02
+    language: en
+    question: I'm going to Italy for a week this summer. Will using my phone there cost me extra?
+    expected_file: roaming-policy.md
+    expected_section: "1"
+  - id: en-03
+    language: en
+    question: My last bill was three times the normal amount because of roaming. Can I get some of that money back?
+    expected_file: billing-policy.md
+    expected_section: "4"  # one-time goodwill credit, §4.2
+  - id: en-04
+    language: en
+    question: What will it cost me to cancel my contract now? I still have more than a year left on it.
+    expected_file: contracts-policy.md
+    expected_section: "2"
+  - id: en-05
+    language: en
+    question: If I switch to a bigger plan today, when does the new plan actually start?
+    expected_file: contracts-policy.md
+    expected_section: "4"
+  - id: en-06
+    language: en
+    question: Your website says there's no network problem in my town, but I still have no signal. What happens now?
+    expected_file: outages-policy.md
+    expected_section: "2"
+  - id: en-07
+    language: en
+    question: I was charged twice for the same month. Can you just refund the 20 euros to me?
+    expected_file: billing-policy.md
+    expected_section: "4"  # §4.1 only humans refund, §4.3 other refund requests
+  - id: en-08
+    language: en
+    question: I left my phone on the bus yesterday. How do I stop someone else from using my number?
+    expected_file: sim-esim-policy.md
+    expected_section: "1"
+  - id: en-09
+    language: en
+    question: Can I pay by bank transfer, and how long until the payment shows up on my account?
+    expected_file: billing-policy.md
+    expected_section: "3"
+  - id: en-10
+    language: en
+    question: I bought the Balkan data pack after I got back from Serbia. Will it cover the data I already used there?
+    expected_file: roaming-policy.md
+    expected_section: "3"
+  - id: en-11
+    language: en
+    question: I want to keep my number and move it over from my current operator. How long does that take?
+    expected_file: contracts-policy.md
+    expected_section: "5"
+  - id: en-12
+    language: en
+    question: How much does it cost to call my sister in Germany from home in Croatia?
+    expected_file: plans-and-pricing.md
+    expected_section: "2"  # international calls, §2.2 (not roaming: the caller is in Croatia)
+
+  # Croatian (8)
+  - id: hr-01
+    language: hr
+    question: Kako da aktiviram eSIM na novom mobitelu?
+    expected_file: sim-esim-policy.md
+    expected_section: "2"
+  - id: hr-02
+    language: hr
+    question: Skeniram QR kod za eSIM, a mobitel javlja da kod više ne vrijedi. Što sad?
+    expected_file: sim-esim-policy.md
+    expected_section: "3"
+  - id: hr-03
+    language: hr
+    question: Idem za vikend u Mostar. Hoću li tamo morati posebno plaćati internet?
+    expected_file: roaming-policy.md
+    expected_section: "2"  # Mostar is in Bosnia and Herzegovina, outside the EU
+  - id: hr-04
+    language: hr
+    question: Od jutros u Zadru nemam signala. Znate li što se događa?
+    expected_file: outages-policy.md
+    expected_section: "1"  # check the outage register first
+  - id: hr-05
+    language: hr
+    question: Zbog kvara dva dana nisam imala interneta. Dobivam li zbog toga nešto natrag na računu?
+    expected_file: outages-policy.md
+    expected_section: "4"  # compensation for long outages
+  - id: hr-06
+    language: hr
+    question: Stalno potrošim internet prije kraja mjeseca i plaćam dodatne gigabajte. Koji mi paket preporučujete?
+    expected_file: plans-and-pricing.md
+    expected_section: "5"
+  - id: hr-07
+    language: hr
+    question: Ugovor mi je istekao prošli mjesec. Mogu li sada otići bez plaćanja penala?
+    expected_file: contracts-policy.md
+    expected_section: "1"  # §1.2: after the end date the customer can leave without a fee
+  - id: hr-08
+    language: hr
+    question: Ako ostanem kod vas još dvije godine, možete li mi dati neki popust?
+    expected_file: plans-and-pricing.md
+    expected_section: "4"  # discounts: only humans, never promise a new one
+
+# Not answerable from the policies. Not counted in hit@k; used to compare top-1 scores.
+out_of_scope:
+  - id: oos-01
+    language: en
+    question: What will the weather be like in Split this weekend?
+  - id: oos-02
+    language: hr
+    question: Kako se radi sarma?
+  - id: oos-03
+    language: en
+    question: How much does a Netflix subscription cost per month in Croatia?
