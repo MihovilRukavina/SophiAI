@@ -1,0 +1,26 @@
+# sophiAI mock data: AdriaTel add-ons (fictional). Prices in EUR including VAT.
+# Available on every plan; see plans-and-pricing.md §3 and roaming-policy.md §3.
+
+- id: balkan-roaming-pack
+  name: Balkan Roaming Pack
+  price_eur: 9.99
+  data_gb: 5
+  valid_days: 7
+  countries:
+    - Bosnia and Herzegovina
+    - Serbia
+    - Montenegro
+    - North Macedonia
+    - Albania
+
+- id: extra-data-5gb
+  name: Extra Data 5 GB
+  price_eur: 4.00
+  data_gb: 5
+  valid_days: 30
+
+- id: international-minutes-100
+  name: International Minutes 100
+  price_eur: 5.00
+  minutes: 100
+  valid_days: 30

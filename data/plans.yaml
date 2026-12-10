@@ -1,0 +1,71 @@
+# sophiAI mock data: the plan catalogue of AdriaTel, a fictional telecom.
+# Prices in EUR including VAT.
+# data_gb / minutes / sms: null means unlimited.
+# eu_roaming_gb: fair-use data allowance in the EU/EEA (roaming-policy.md §1).
+# early_termination_fee_eur: charged PER REMAINING CONTRACT MONTH (contracts-policy.md §2).
+
+- id: prepaid-start
+  name: Prepaid Start
+  type: prepaid
+  monthly_price_eur: 5.00
+  data_gb: 3
+  minutes: 100
+  sms: 100
+  eu_roaming_gb: 2
+  contract_months: 0
+  early_termination_fee_eur: 0.00
+
+- id: prepaid-plus
+  name: Prepaid Plus
+  type: prepaid
+  monthly_price_eur: 10.00
+  data_gb: 15
+  minutes: null
+  sms: null
+  eu_roaming_gb: 5
+  contract_months: 0
+  early_termination_fee_eur: 0.00
+
+- id: mobile-5
+  name: Mobile 5
+  type: postpaid
+  monthly_price_eur: 10.00
+  data_gb: 5
+  minutes: 500
+  sms: 500
+  eu_roaming_gb: 4
+  contract_months: 24
+  early_termination_fee_eur: 4.00
+
+- id: mobile-10
+  name: Mobile 10
+  type: postpaid
+  monthly_price_eur: 15.00
+  data_gb: 10
+  minutes: null
+  sms: null
+  eu_roaming_gb: 7
+  contract_months: 24
+  early_termination_fee_eur: 5.00
+
+- id: mobile-50
+  name: Mobile 50
+  type: postpaid
+  monthly_price_eur: 25.00
+  data_gb: 50
+  minutes: null
+  sms: null
+  eu_roaming_gb: 12
+  contract_months: 0
+  early_termination_fee_eur: 0.00
+
+- id: mobile-unlimited
+  name: Mobile Unlimited
+  type: postpaid
+  monthly_price_eur: 40.00
+  data_gb: null
+  minutes: null
+  sms: null
+  eu_roaming_gb: 22
+  contract_months: 24
+  early_termination_fee_eur: 10.00
