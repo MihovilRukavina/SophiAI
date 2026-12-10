@@ -11,6 +11,8 @@ dependencies:
       - pydantic
       - python-dotenv
       - anthropic
+      - sqlalchemy
+      - pyyaml
       - httpx  # needed by FastAPI's TestClient
       - pytest
       - ruff
