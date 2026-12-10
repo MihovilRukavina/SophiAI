@@ -1,7 +1,7 @@
 [project]
-name = "SophiAI"
+name = "sophiAI"
 version = "0.1.0"
-description = "AI customer support agent for a fictional telecom"
+description = "sophiAI: AI customer support agent for AdriaTel, a fictional telecom"
 requires-python = ">=3.12"
 
 [tool.ruff]

@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-app = FastAPI(title="SophiAI Support Agent")
+app = FastAPI(title="sophiAI Support Agent")
 
 
 @app.get("/health")

@@ -27,7 +27,7 @@ def main() -> None:
         response = client.messages.create(
             model=model,
             max_tokens=100,
-            messages=[{"role": "user", "content": "Say hello to SophiAI in one short sentence."}],
+            messages=[{"role": "user", "content": "Say hello to sophiAI in one short sentence."}],
         )
     except anthropic.APIError as error:
         print(f"Error: the Anthropic API call failed: {error}")
