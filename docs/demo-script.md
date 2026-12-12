@@ -38,13 +38,18 @@ not measure. If you have no eval run yet, show the scenario list in
 
 ## Screenshots for the README
 
-Save them in `docs/images/`, about 1280x720, and replace the grey placeholders:
+They are in `docs/images/`. Take them again when the UI changes:
 
-- `chat.png`: Marko's bill answer with the tool chips.
-- `console.png`: the queue, the handoff summary and the trace of Marko's conversation.
-- `eval-report.png`: the report's summary table or the `evals.compare` output.
-- `demo.gif`: 15-25 s of the Marko flow (question, answer, refund, handoff), for the top of the
-  README.
+- `demo.gif`: the Marko flow (question, answer, refund, handoff, the human's reply), at the top of
+  the README. Ask "Why is my November bill so high? I thought roaming was free.": with the shorter
+  question sophiAI often answers from the bill alone and cites no policy.
+- `demo.mp4`: the same flow with the chat and the console side by side, then Tomislav's plan change.
+- `chat.png`, `confirm.png`, `croatian.png`: Marko's answer, Tomislav's Confirm card, Lucija's eSIM
+  answer. Only the phone card, about 450 px wide at 2x.
+- `console.png`: Marko's conversation with the queue, the handoff summary and the trace, 1440x1000
+  at 2x.
+- `eval-report.png`: the scenarios table of the latest `evals/results/<run_id>/report.md`. Update
+  the numbers under "Results" in the README at the same time.
 
 ## Tools
 

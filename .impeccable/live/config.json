@@ -1,0 +1,6 @@
+{
+  "files": ["app/static/*.html"],
+  "insertBefore": "</body>",
+  "commentSyntax": "html",
+  "cspChecked": true
+}

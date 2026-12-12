@@ -4,7 +4,11 @@
 
 const POLL_MS = 3000;
 const LABELS = { sophiai: "sophiAI", human_agent: "Human agent" };
-const state = { conversationId: null, lastId: 0, busy: false };
+// The public notes that say who answers now (FIXED_TEXTS in agent/agent.py, checked by
+// tests/test_static.py). They only change how the page looks; an unknown note is shown as a note.
+const HANDED_OFF = ["A human agent will reply shortly.", "Naš djelatnik javit će vam se uskoro."];
+const RETURNED = ["sophiAI is back in the conversation.", "sophiAI je ponovno u razgovoru."];
+const state = { conversationId: null, lastId: 0, busy: false, human: false };
 const $ = (id) => document.getElementById(id);
 
 async function api(path, body) {
@@ -13,10 +17,13 @@ async function api(path, body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   };
-  const response = await fetch(path, options);
+  const response = await fetch(path, options).catch(() => {
+    throw new Error("We can't reach AdriaTel right now. Check your connection, and if your message isn't shown above, send it again.");
+  });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong.");
+    const known = response.status < 500 && typeof data.detail === "string";
+    throw new Error(known ? data.detail : "Something went wrong on our side. Please try again in a moment.");
   }
   return data;
 }
@@ -28,12 +35,16 @@ function el(tag, className, text) {
   return node;
 }
 
-// Message text with **bold** shown as <strong>. Still only text nodes, no HTML parsing.
+// Message text with paragraphs and **bold** shown as <strong>. Still only text nodes, no HTML parsing.
 function richText(className, text) {
-  const node = el("p", className);
-  text.split(/\*\*(.+?)\*\*/).forEach((part, i) => {
-    if (part) node.append(i % 2 ? el("strong", "", part) : part);
-  });
+  const node = el("div", className);
+  for (const paragraph of text.split(/\n{2,}/)) {
+    const p = el("p");
+    paragraph.split(/\*\*(.+?)\*\*/).forEach((part, i) => {
+      if (part) p.append(i % 2 ? el("strong", "", part) : part);
+    });
+    node.append(p);
+  }
   return node;
 }
 
@@ -43,8 +54,30 @@ function show(node) {
   return node;
 }
 
+// Who the customer is talking to: "sophiai", "waiting" (handed off) or "human" (an agent wrote).
+function talkingTo(who) {
+  state.human = who !== "sophiai";
+  const line = {
+    sophiai: ["Chatting with ", el("strong", "", "sophiAI"), ", AdriaTel's AI assistant"],
+    waiting: [el("strong", "", "Waiting for a human agent")],
+    human: ["Chatting with ", el("strong", "", "a human agent")],
+  };
+  $("talking-to").replaceChildren(...line[who]);
+}
+
+function note(text) {
+  if (RETURNED.includes(text)) talkingTo("sophiai");
+  if (!HANDED_OFF.includes(text)) return show(el("p", "note", text));
+  talkingTo("waiting");
+  const card = el("div", "handoff-card");
+  card.append(el("p", "handoff-title", "Passed to a human agent"), el("p", "text", text));
+  card.append(el("p", "confirm-hint", "They can read this whole conversation and will answer right here."));
+  return show(card);
+}
+
 function bubble(message) {
-  if (message.sender === "system") return show(el("p", "note", message.text));
+  if (message.sender === "system") return note(message.text);
+  if (message.sender === "human_agent") talkingTo("human");
   const node = el("div", `bubble ${message.sender}`);
   if (LABELS[message.sender]) node.append(el("span", "sender", LABELS[message.sender]));
   node.append(richText("text", message.text));
@@ -78,6 +111,7 @@ async function poll() {
 function setBusy(busy) {
   state.busy = busy;
   $("send").disabled = busy;
+  $("typing-text").textContent = state.human ? "Sending your message…" : "sophiAI is typing…";
   $("typing").hidden = !busy;
 }
 
@@ -91,7 +125,7 @@ async function run(request) {
     if (id !== state.conversationId) return;
     await poll();
     if (reply.status === "awaiting_confirmation") confirmation(reply.pending_action);
-    if (reply.status === "error") show(el("p", "note", reply.text));
+    if (reply.status === "error") show(el("p", "note error", reply.text));
   } catch (error) {
     document.querySelector(".pending")?.remove(); // if it was saved, the next poll shows it
     show(el("p", "note error", error.message));
@@ -100,18 +134,41 @@ async function run(request) {
   }
 }
 
+// "2027-01-01" in the backend's summary as "1 January 2027".
+function readableDates(text) {
+  return text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => {
+    const options = { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" };
+    return new Date(iso).toLocaleDateString("en-GB", options);
+  });
+}
+
 function confirmation(pending) {
   const card = el("div", "confirm-card");
-  card.append(el("p", "confirm-title", "Please confirm"), el("p", "text", pending.summary));
+  card.setAttribute("role", "group");
+  card.setAttribute("aria-label", "Confirm the change");
+  const title = el("p", "confirm-title", "Please confirm");
+  const hint = el("p", "confirm-hint", "Nothing changes unless you confirm.");
+  card.append(title, el("p", "text", readableDates(pending.summary)), hint);
   const yes = el("button", "button", "Potvrdi");
   const no = el("button", "button secondary", "Odustani");
   const actions = el("div", "confirm-actions");
-  for (const [button, action] of [[yes, "confirm"], [no, "cancel"]]) {
+  for (const [button, action, english] of [[yes, "confirm", "Confirm"], [no, "cancel", "Cancel"]]) {
+    const label = button.textContent;
     button.type = "button";
     button.lang = "hr";
+    const gloss = el("span", "gloss", english);
+    gloss.lang = "en";
+    button.append(" ", gloss);
     button.addEventListener("click", () => {
       if (state.busy) return;
       yes.disabled = no.disabled = true; // one click only
+      // The card shows what was pressed; whether it worked is the backend's note below it.
+      title.textContent = `You pressed ${label} (${english})`;
+      card.classList.add("answered");
+      card.tabIndex = -1;
+      card.focus({ preventScroll: true }); // the pressed button is about to disappear
+      actions.remove();
+      hint.remove();
       const path = `/api/conversations/${state.conversationId}/${action}`;
       run(() => api(path, { token: pending.token }));
     });
@@ -125,6 +182,7 @@ async function start() {
   const option = $("customer").selectedOptions[0];
   state.conversationId = null;
   state.lastId = 0;
+  talkingTo("sophiai");
   setBusy(false);
   $("messages").replaceChildren();
   $("hint").textContent = `Try: ${option.dataset.hint}`;
@@ -132,7 +190,9 @@ async function start() {
     const { conversation_id } = await api("/api/conversations", { account_number: option.value });
     if ($("customer").value !== option.value) return; // switched again while waiting
     state.conversationId = conversation_id;
-    show(el("p", "note", `New conversation as ${option.dataset.name}.`));
+    const intro = show(el("p", "note"));
+    intro.append(el("strong", "", `New conversation as ${option.dataset.name}`));
+    intro.append("Ask about your bill, your plan, an outage or your eSIM.");
   } catch (error) {
     show(el("p", "note error", error.message));
   }
@@ -168,4 +228,7 @@ async function init() {
   setInterval(poll, POLL_MS);
 }
 
-init().catch((error) => show(el("p", "note error", error.message)));
+init().catch((error) => {
+  $("messages").replaceChildren();
+  show(el("p", "note error", error.message));
+});

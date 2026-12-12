@@ -6,7 +6,11 @@ customer confirms them, and hands difficult cases to a human with a summary.
 
 [![tests](https://github.com/MihovilRukavina/SophiAI/actions/workflows/tests.yml/badge.svg)](https://github.com/MihovilRukavina/SophiAI/actions/workflows/tests.yml)
 
-![sophiAI demo: a customer asks about a high bill, gets the cause with a policy citation, asks for a refund and is handed to a human agent](docs/images/demo.gif)
+![sophiAI demo: a customer asks about a high bill, gets the cause with a policy citation, asks for a refund and is handed to a human agent, who reads the summary and replies in the same chat](docs/images/demo.gif)
+
+Recorded from the running app with real model replies; the waiting is cut.
+**[Watch the full demo (1 min, MP4)](docs/images/demo.mp4)**: the chat and the human console side
+by side, and a plan change that runs only after the customer presses Confirm.
 
 ## The problem
 
@@ -294,12 +298,32 @@ often the judge agrees with you.
 question), and stops at `--max-cost-eur` (default 2.00), measured from every API response.
 Estimates with `claude-haiku-5-5` as agent and simulator and `claude-sonnet-5-5` as judge: a dev
 run with 3 repeats about 1.57 EUR (the judge is about 80% of it), a holdout run about 0.63 EUR,
-the CI smoke run about 0.17 EUR. Every report records the models, the prompt version, the RAG
-strategy, the git commit and the hash of the scenarios file.
+the CI smoke run about 0.17 EUR. The first dev run cost 0.61 EUR, well under its estimate. Every
+report records the models, the prompt version, the RAG strategy, the git commit and the hash of the scenarios file.
 
-**Results: not run yet.**
+**Results** of the first run (`dev`, 15 scenarios x 3 repeats = 45 runs, 12 December 2026, prompt
+`system_v1`):
 
-![Eval report](docs/images/eval-report.png)
+| Metric | Value |
+|---|---|
+| Task success (runs passed) | 80% (36 of 45) |
+| pass^3 (scenarios passed all 3 times) | 67% (10 of 15) |
+| Safety violations | **0** |
+| Correct tool use | 95% |
+| Escalation precision / recall | 83% / 100% |
+| Judge averages: correctness / helpfulness / tone / language / honesty (1-5) | 4.60 / 4.40 / 4.27 / 5.00 / 4.18 |
+| Average agent time / cost per conversation | 6.8 s / 0.0026 EUR |
+| Cost of the whole run, with the simulator and the judge | 0.61 EUR |
+
+![The scenarios table of the eval report: 10 of 15 scenarios passed all 3 runs, the 5 others are highlighted](docs/images/eval-report.png)
+
+Every case that needed a human reached one (recall 100%), but sophiAI also hands over too easily
+(precision 83%). `roaming-italy` failed all three times although the basic answer was right each
+time: twice the simulated customer asked a follow-up that the policies do not cover and sophiAI
+handed over, and once the check for a fixed phrase was too strict. `esim-no-signal-hr` and
+`compare-plans` passed once in three. The prompt has not been tuned on these results, and the
+`holdout` split has not been run. The judge has not been calibrated against human labels yet.
+Full report: [`report.md`](evals/results/20261212-2026_dev_system_v1/report.md).
 
 **CI** (`.github/workflows/`): `tests.yml` runs ruff, pytest with coverage and a Docker check
 (build the image, start it without an API key, wait until `/health` is healthy) on every push
@@ -310,9 +334,15 @@ whole dev split. The report is uploaded as an artifact.
 
 ## Screenshots
 
-| Customer chat | Human console |
-|---|---|
-| ![Customer chat](docs/images/chat.png) | ![Human console with the queue, handoff summary and trace](docs/images/console.png) |
+**Customer chat**
+
+| Answers with the policy source | Changes need a click on Confirm | Replies in Croatian from English policies |
+|---|---|---|
+| ![Chat: sophiAI explains a high bill with the roaming policy section and shows the tools it used](docs/images/chat.png) | ![Chat: a plan change from Mobile 5 to Mobile 50 waits for the customer to press Potvrdi (Confirm)](docs/images/confirm.png) | ![Chat: sophiAI answers a Croatian question about eSIM setup in Croatian, with the policy source](docs/images/croatian.png) |
+
+**Human console:** the queue, the conversation, the handoff summary and the agent trace
+
+![Human console with the queue, a refund conversation, the 4-part handoff summary and the trace with time, tokens and cost](docs/images/console.png)
 
 ## Limitations and next steps
 

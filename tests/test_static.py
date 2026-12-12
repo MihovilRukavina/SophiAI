@@ -3,6 +3,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from agent.agent import FIXED_TEXTS
 from app.main import STATIC_DIR, app
 
 client = TestClient(app)
@@ -24,3 +25,11 @@ def test_no_script_writes_html_from_strings():
     for script in scripts:
         source = re.sub(r"//.*", "", script.read_text())  # the comments may name them
         assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write", source)
+
+
+def test_the_chat_knows_the_handoff_notes():
+    """chat.js shows these two notes as the handoff state, so it must know their exact text."""
+    source = Path(STATIC_DIR, "js", "chat.js").read_text()
+    for key in ("handed_off", "returned_to_ai"):
+        for text in FIXED_TEXTS[key].values():
+            assert f'"{text}"' in source
