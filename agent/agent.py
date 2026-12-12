@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from agent.prompt import build_system_prompt
 from agent.trace import Tracer
-from app.config import ANTHROPIC_MODEL, ANTHROPIC_TIMEOUT_S
+from app.config import ANTHROPIC_MODEL, ANTHROPIC_TIMEOUT_S, PROMPT_VERSION
 from app.models import ChatMessage, Conversation, Customer, Handoff, PendingAction
 from tools.context import ToolContext, error
 from tools.registry import TOOLS_BY_NAME, anthropic_tool_definitions, execute_tool
@@ -51,11 +51,37 @@ FIXED_TEXTS = {
         "en": "This confirmation is no longer valid, so nothing was changed.",
         "hr": "Ova potvrda više nije valjana pa ništa nije promijenjeno.",
     },
+    "confirmed": {"en": "You confirmed the change.", "hr": "Potvrdili ste promjenu."},
+    "cancelled": {
+        "en": "You cancelled. Nothing was changed.",
+        "hr": "Odustali ste. Ništa nije promijenjeno.",
+    },
+    "returned_to_ai": {
+        "en": "sophiAI is back in the conversation.",
+        "hr": "sophiAI je ponovno u razgovoru.",
+    },
+}
+
+# Notes the backend writes into a conversation (role "system"). The model reads the whole note,
+# which can hold a raw action result; customers only ever see the fixed text for its kind.
+HANDOFF_NOTE = "[Handed off to a human agent.]"
+RETURN_NOTE = "[A human agent handed the conversation back to sophiAI.]"
+NOTE_KINDS = {
+    "[Customer confirmed": "confirmed",
+    "[Customer cancelled": "cancelled",
+    HANDOFF_NOTE: "handed_off",
+    RETURN_NOTE: "returned_to_ai",
 }
 
 
 def fixed_text(key: str, language: str) -> str:
     return FIXED_TEXTS[key].get(language, FIXED_TEXTS[key]["en"])
+
+
+def public_note(note: str, language: str) -> str:
+    """The customer's version of a backend note; an unknown note shows nothing."""
+    kind = next((kind for prefix, kind in NOTE_KINDS.items() if note.startswith(prefix)), None)
+    return fixed_text(kind, language) if kind else ""
 
 
 def default_client() -> anthropic.Anthropic:
@@ -107,13 +133,31 @@ def save_message(session: Session, conversation_id: str, role: str, content: lis
     session.commit()
 
 
+def to_model_message(role: str, content: list[dict]) -> dict:
+    """One stored message as the model sees it. The API only knows "user" and "assistant".
+
+    A human agent spoke for AdriaTel, so their reply becomes assistant text marked
+    "[Human agent]": after return_to_ai the model knows what the human said and promised, and
+    that it was not sophiAI. Backend notes are user-side text, like the customer's messages.
+    The API merges consecutive messages with the same role into one turn.
+    """
+    if role == "human_agent":
+        text = "\n\n".join(block["text"] for block in content)
+        return {"role": "assistant", "content": [{"type": "text", "text": f"[Human agent] {text}"}]}
+    return {"role": "user" if role == "system" else role, "content": content}
+
+
 def load_history(session: Session, conversation_id: str) -> list[dict]:
     rows = session.scalars(
         select(ChatMessage)
         .where(ChatMessage.conversation_id == conversation_id)
         .order_by(ChatMessage.id)
     )
-    return [{"role": m.role, "content": json.loads(m.content_json)} for m in rows]
+    return [to_model_message(m.role, json.loads(m.content_json)) for m in rows]
+
+
+def save_note(session: Session, conversation_id: str, note: str) -> None:
+    save_message(session, conversation_id, "system", [{"type": "text", "text": note}])
 
 
 def ms_since(started: float) -> int:
@@ -121,10 +165,17 @@ def ms_since(started: float) -> int:
 
 
 class SophiAgent:
-    def __init__(self, client, session_factory: sessionmaker, model: str = ANTHROPIC_MODEL):
+    def __init__(
+        self,
+        client,
+        session_factory: sessionmaker,
+        model: str = ANTHROPIC_MODEL,
+        prompt_version: str = PROMPT_VERSION,
+    ):
         self.client = client  # anthropic.Anthropic, or a fake in tests
         self.session_factory = session_factory
         self.model = model
+        self.prompt_version = prompt_version
         self.tools = anthropic_tool_definitions(for_agent=True)
 
     # Called by the backend
@@ -156,10 +207,11 @@ class SophiAgent:
         return self._answer_confirmation(conversation_id, token, confirmed=False)
 
     def return_to_ai(self, conversation_id: str) -> None:
-        """A human agent hands the conversation back to sophiAI (for the Phase 5 console)."""
+        """A human agent hands the conversation back to sophiAI (the console's Return to AI)."""
         with self.session_factory() as session:
             conversation, _ = self._load(session, conversation_id)
             conversation.status = "ai"
+            save_note(session, conversation_id, RETURN_NOTE)
             # Close the waiting handoff, so a later escalation creates a new one.
             session.execute(
                 update(Handoff)
@@ -183,10 +235,10 @@ class SophiAgent:
             conversation=conversation,
             language=customer.language,
             ctx=ToolContext(session, conversation.customer_id, conversation.id),
-            tracer=tracer or Tracer(session, conversation.id, self.model),
+            tracer=tracer or Tracer(session, conversation.id, self.model, self.prompt_version),
             trigger=trigger,
         )
-        system = build_system_prompt(customer)
+        system = build_system_prompt(customer, self.prompt_version)
         for _ in range(MAX_MODEL_CALLS):
             try:
                 response = self._call_model(turn, system)
@@ -293,7 +345,7 @@ class SophiAgent:
         conversation_id = turn.conversation.id
         if turn.escalated:
             turn.conversation.status = "human"
-            turn.session.commit()
+            save_note(turn.session, conversation_id, HANDOFF_NOTE)  # commits the status too
             if forced or not text:
                 text = f"{text}\n\n{fixed_text('handed_off', turn.language)}".strip()
             return AgentReply(text, "handed_off", conversation_id)
@@ -325,7 +377,7 @@ class SophiAgent:
             if conversation.status != "ai":
                 handed_off = fixed_text("handed_off", customer.language)
                 return AgentReply(handed_off, "handed_off", conversation_id)
-            tracer = Tracer(session, conversation_id, self.model)
+            tracer = Tracer(session, conversation_id, self.model, self.prompt_version)
             action = session.scalars(
                 select(PendingAction).where(PendingAction.token == token)
             ).first()
@@ -354,7 +406,7 @@ class SophiAgent:
                     return AgentReply(invalid, "error", conversation_id)
                 result, note = "cancelled", "[Customer cancelled. Nothing was changed.]"
             tracer.log("confirmation", tool_name=action.tool_name, args=args, result=result)
-            save_message(session, conversation_id, "user", [{"type": "text", "text": note}])
+            save_note(session, conversation_id, note)
             return self._run_turn(session, conversation, customer, note, tracer)
 
     def _load(self, session: Session, conversation_id: str) -> tuple[Conversation, Customer]:

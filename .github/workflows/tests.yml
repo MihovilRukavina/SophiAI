@@ -1,0 +1,35 @@
+# sophiAI: lint and the normal test suite on every push and pull request.
+# No API key needed: the tests use the fake LLM client and a fake embedding function.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          # CPU-only torch: the default Linux wheel brings GBs of CUDA libraries.
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+
+      - name: Ruff
+        run: ruff check .
+
+      - name: Pytest (fake LLM only; slow and live tests are skipped by pyproject.toml)
+        run: pytest

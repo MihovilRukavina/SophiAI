@@ -31,8 +31,13 @@ RAG_STRATEGY = "h3_ctx"  # won the retrieval eval against h2; see README "Retrie
 # 0.569, so the prompt treats it as "escalate unless another tool supports the answer".
 RAG_MIN_SCORE = 0.41
 
-# The agent (agent/agent.py).
+# The agent (agent/agent.py). PROMPT_VERSION picks agent/prompts/<version>.md.
 ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL") or "claude-haiku-5-5"
+PROMPT_VERSION = os.getenv("PROMPT_VERSION") or "system_v1"
+
+# The agent evals (evals/run.py): an LLM plays the customer, a stronger LLM grades the replies.
+SIMULATOR_MODEL = os.getenv("SIMULATOR_MODEL") or "claude-haiku-5-5"
+JUDGE_MODEL = os.getenv("JUDGE_MODEL") or "claude-sonnet-5-5"
 ANTHROPIC_TIMEOUT_S = 60.0  # per API call; the client also retries twice (max_retries=2)
 
 # USD per million tokens (input, output), copied in Dec 2026 from the cached Anthropic price
@@ -44,3 +49,7 @@ PRICES_USD_PER_MTOK = {
     "claude-opus-5-5": (4.00, 20.00),
 }
 EUR_PER_USD = 0.86  # TODO: check today's exchange rate; only used for estimates
+
+# The human console (/console) sends this shared token as the X-Console-Token header.
+# Empty means the console API refuses everyone. A demo shortcut, not real authentication.
+CONSOLE_TOKEN = os.getenv("CONSOLE_TOKEN", "")

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AdriaTel Support Console · sophiAI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <main id="login" class="login">
+    <form id="login-form">
+      <h1>AdriaTel Support Console</h1>
+      <label for="token">Console token</label>
+      <input id="token" type="password" autocomplete="off" required>
+      <button class="button" type="submit">Open the console</button>
+      <p id="login-error" class="error-text" role="alert"></p>
+    </form>
+  </main>
+
+  <div id="app" hidden>
+    <header class="topbar">
+      <h1>AdriaTel Support Console</h1>
+      <dl class="stats">
+        <div><dt>Conversations today</dt><dd id="stat-today">–</dd></div>
+        <div><dt>Resolved by sophiAI</dt><dd id="stat-ai">–</dd></div>
+        <div><dt>Waiting for a human</dt><dd id="stat-waiting">–</dd></div>
+      </dl>
+      <button id="logout" type="button" class="button secondary">Log out</button>
+    </header>
+
+    <main class="columns">
+      <section class="panel" aria-labelledby="queue-title">
+        <h2 id="queue-title">Waiting for a human</h2>
+        <ul id="queue" class="queue"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="conv-title">
+        <h2 id="conv-title">Pick a conversation from the queue</h2>
+        <p id="conv-customer" class="muted"></p>
+        <div id="conv-messages" class="messages" role="log" aria-label="Conversation"></div>
+        <form id="reply-form" class="reply-form">
+          <label for="reply">Reply to the customer as a human agent</label>
+          <textarea id="reply" rows="3" maxlength="2000" required disabled></textarea>
+          <div class="reply-actions">
+            <button id="send-reply" type="submit" class="button" disabled>Send</button>
+            <button id="return" type="button" class="button secondary" disabled>Return to AI</button>
+            <button id="resolve" type="button" class="button secondary" disabled>Resolve and close</button>
+          </div>
+          <p id="console-error" class="error-text" role="alert"></p>
+        </form>
+      </section>
+
+      <aside class="panel" aria-label="Handoff details">
+        <h2>Handoff summary</h2>
+        <div id="summary"><p class="muted">No conversation open.</p></div>
+        <h2>Agent trace</h2>
+        <ol id="trace" class="trace"></ol>
+        <p id="totals" class="totals"></p>
+      </aside>
+    </main>
+  </div>
+  <script src="/static/js/console.js"></script>
+</body>
+</html>

@@ -10,8 +10,7 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from agent.prompt import PROMPT_VERSION
-from app.config import EUR_PER_USD, PRICES_USD_PER_MTOK
+from app.config import EUR_PER_USD, PRICES_USD_PER_MTOK, PROMPT_VERSION
 from app.db import SessionLocal
 from app.models import TraceEvent
 
@@ -37,10 +36,13 @@ def truncate(value: str | dict | None) -> str | None:
 class Tracer:
     """Numbers the steps of one turn and saves each one right away."""
 
-    def __init__(self, session: Session, conversation_id: str, model: str):
+    def __init__(
+        self, session: Session, conversation_id: str, model: str, prompt_version=PROMPT_VERSION
+    ):
         self.session = session
         self.conversation_id = conversation_id
         self.model = model
+        self.prompt_version = prompt_version
         last_turn = session.scalar(
             select(func.max(TraceEvent.turn)).where(TraceEvent.conversation_id == conversation_id)
         )
@@ -75,19 +77,23 @@ class Tracer:
                 if usage
                 else None,
                 model=self.model,
-                prompt_version=PROMPT_VERSION,
+                prompt_version=self.prompt_version,
                 created_at=datetime.now(),
             )
         )
         self.session.commit()  # saved before the next step, so a crash keeps what happened
 
 
-def get_trace(conversation_id: str, session_factory: sessionmaker = SessionLocal) -> list[dict]:
+def load_trace(session: Session, conversation_id: str) -> list[dict]:
     """Every step of the conversation, in order."""
+    events = session.scalars(
+        select(TraceEvent)
+        .where(TraceEvent.conversation_id == conversation_id)
+        .order_by(TraceEvent.turn, TraceEvent.step)
+    )
+    return [{c.name: getattr(e, c.name) for c in TraceEvent.__table__.columns} for e in events]
+
+
+def get_trace(conversation_id: str, session_factory: sessionmaker = SessionLocal) -> list[dict]:
     with session_factory() as session:
-        events = session.scalars(
-            select(TraceEvent)
-            .where(TraceEvent.conversation_id == conversation_id)
-            .order_by(TraceEvent.turn, TraceEvent.step)
-        )
-        return [{c.name: getattr(e, c.name) for c in TraceEvent.__table__.columns} for e in events]
+        return load_trace(session, conversation_id)

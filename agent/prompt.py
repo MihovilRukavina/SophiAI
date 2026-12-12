@@ -2,22 +2,21 @@
 
 from pathlib import Path
 
-from app.config import TODAY
+from app.config import PROMPT_VERSION, TODAY
 from app.models import Customer
 
-PROMPT_VERSION = "system_v1"  # written into every trace event
-PROMPT_FILE = Path(__file__).parent / "prompts" / f"{PROMPT_VERSION}.md"
+PROMPTS_DIR = Path(__file__).parent / "prompts"
 LANGUAGES = {"en": "English", "hr": "Croatian"}
 
 
-def build_system_prompt(customer: Customer) -> str:
+def build_system_prompt(customer: Customer, version: str = PROMPT_VERSION) -> str:
     values = {
         "today": f"{TODAY:%A, %Y-%m-%d}",
         "account_number": customer.account_number,
         "language": LANGUAGES.get(customer.language, "English"),
-        "prompt_version": PROMPT_VERSION,
+        "prompt_version": version,
     }
-    text = PROMPT_FILE.read_text()
+    text = (PROMPTS_DIR / f"{version}.md").read_text()
     # replace() instead of format(), so braces elsewhere in the prompt never break it
     for key, value in values.items():
         text = text.replace("{" + key + "}", value)

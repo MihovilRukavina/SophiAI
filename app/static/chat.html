@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AdriaTel podrška · sophiAI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <main class="phone">
+    <header class="chat-header">
+      <h1 lang="hr">AdriaTel podrška</h1>
+      <p>Chatting with <strong>sophiAI</strong>, AdriaTel's AI assistant</p>
+    </header>
+
+    <div class="picker">
+      <label for="customer">Demo: pick a customer</label>
+      <select id="customer"></select>
+      <p id="hint" class="hint"></p>
+    </div>
+
+    <section id="messages" class="messages" role="log" aria-live="polite" aria-label="Conversation"></section>
+    <p id="typing" class="typing" hidden>sophiAI is typing…</p>
+
+    <form id="composer" class="composer">
+      <label for="text" class="visually-hidden">Your message</label>
+      <textarea id="text" rows="1" maxlength="2000" placeholder="Write a message…" required></textarea>
+      <button id="send" type="submit" class="button">Send</button>
+    </form>
+  </main>
+  <script src="/static/js/chat.js"></script>
+</body>
+</html>

@@ -6,16 +6,4 @@ dependencies:
   - python=3.12
   - pip
   - pip:
-      - fastapi
-      - uvicorn[standard]
-      - pydantic
-      - python-dotenv
-      - anthropic
-      - sqlalchemy
-      - pyyaml
-      - chromadb
-      - sentence-transformers  # pulls in torch; the model downloads on first use
-      - httpx  # needed by FastAPI's TestClient
-      - pytest
-      - ruff
-      - pre-commit
+      - -r requirements.txt  # the one list of Python packages, shared with CI

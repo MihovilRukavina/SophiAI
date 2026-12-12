@@ -167,7 +167,9 @@ class ChatMessage(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     conversation_id: Mapped[str] = mapped_column(ForeignKey("conversations.id"))
-    role: Mapped[str]  # "user" (customer text, tool results, system notes) or "assistant"
+    # "user" (customer text, tool results), "assistant" (sophiAI), "human_agent" or "system"
+    # (backend notes); agent.to_model_message turns the last two into user/assistant for the API.
+    role: Mapped[str]
     content_json: Mapped[str]
     created_at: Mapped[datetime]
 

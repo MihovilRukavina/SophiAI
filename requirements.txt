@@ -1,0 +1,15 @@
+# sophiAI dependencies, used by environment.yml (conda) and the GitHub workflows (pip).
+# shortcut: unpinned, like before; pin them (pip freeze) once CI must never break by itself.
+fastapi
+uvicorn[standard]
+pydantic
+python-dotenv
+anthropic
+sqlalchemy
+pyyaml
+chromadb
+sentence-transformers  # pulls in torch; the model downloads on first use
+httpx  # needed by FastAPI's TestClient
+pytest
+ruff
+pre-commit

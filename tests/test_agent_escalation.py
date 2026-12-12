@@ -1,7 +1,7 @@
 from fake_llm import reply, tool_call
 from sqlalchemy import select
 
-from agent.agent import load_history
+from agent.agent import load_history, public_note, to_model_message
 from app.config import RAG_MIN_SCORE
 from app.models import Conversation, Handoff, TraceEvent
 from tools import rag_search
@@ -88,3 +88,31 @@ def test_rag_search_flags_low_confidence_below_the_threshold(ctx_for, monkeypatc
         monkeypatch.setattr(rag_search, "search", lambda query, top_k, hits=hits: hits)
         result = execute_tool("rag_search", {"query": "Netflix price"}, ctx)
         assert result["low_confidence"] is expected
+
+
+def test_stored_roles_become_the_two_roles_the_api_knows():
+    human = [{"type": "text", "text": "I added a credit."}]
+    assert to_model_message("human_agent", human) == {
+        "role": "assistant",
+        "content": [{"type": "text", "text": "[Human agent] I added a credit."}],
+    }
+    note = [{"type": "text", "text": "[Handed off to a human agent.]"}]
+    assert to_model_message("system", note) == {"role": "user", "content": note}
+    assert to_model_message("assistant", human) == {"role": "assistant", "content": human}
+
+
+def test_customers_see_only_the_public_text_of_backend_notes():
+    note = '[Customer confirmed. Result: {"ok": true, "status": "done"}]'
+    assert public_note(note, "en") == "You confirmed the change."
+    assert public_note(note, "hr") == "Potvrdili ste promjenu."
+    assert public_note("[Something new and internal]", "en") == ""
+
+
+def test_a_handoff_and_its_return_leave_notes_in_the_conversation(agent_for, session):
+    agent, _, conv, _ = downgrade_ivan(agent_for)
+    agent.return_to_ai(conv)
+    notes = [m["content"][0]["text"] for m in load_history(session, conv)[-2:]]
+    assert notes == [
+        "[Handed off to a human agent.]",
+        "[A human agent handed the conversation back to sophiAI.]",
+    ]

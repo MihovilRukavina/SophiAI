@@ -7,12 +7,16 @@ from datetime import datetime
 
 import pytest
 from fake_llm import FakeLLM
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from agent.agent import SophiAgent
 from app.db import make_engine
+from app.deps import get_agent, get_db
+from app.main import app
 from app.models import Customer
+from app.routers import console
 from app.seed import seed
 from rag.index import build_index
 from tools.context import ToolContext
@@ -42,6 +46,25 @@ def agent_for(engine, session):
         return agent, llm, agent.start_conversation(customer_id)
 
     return make
+
+
+@pytest.fixture
+def api(engine, monkeypatch):
+    """(TestClient, FakeLLM) for the whole app on the temp database. No real API call is
+    possible: the agent uses the fake client; script it with llm.responses.append(...)."""
+
+    def db():
+        with Session(engine) as session:
+            yield session
+
+    llm = FakeLLM()
+    agent = SophiAgent(llm, sessionmaker(engine), model="claude-haiku-5-5")
+    app.dependency_overrides[get_db] = db
+    app.dependency_overrides[get_agent] = lambda: agent
+    monkeypatch.setattr(console, "CONSOLE_TOKEN", "test-console-token")
+    # raise_server_exceptions=False: get the 500 response the browser would get, not the error
+    yield TestClient(app, raise_server_exceptions=False), llm
+    app.dependency_overrides.clear()
 
 
 @pytest.fixture

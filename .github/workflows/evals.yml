@@ -1,0 +1,92 @@
+# sophiAI agent evals with the real model. Costs money, so only a small smoke subset runs on
+# pull requests: the dev scenarios marked `ci: true`, 1 repeat, at most 0.50 EUR. A manual run
+# (Actions > evals > Run workflow) can run the whole dev split. The holdout split never runs here.
+#
+# Needs the repository secret ANTHROPIC_API_KEY. Without it (e.g. pull requests from forks,
+# which never get secrets) the eval job is skipped and the workflow stays green.
+name: evals
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: "smoke = the ci: true dev scenarios, dev = the whole dev split"
+        type: choice
+        options: [smoke, dev]
+        default: smoke
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    outputs:
+      present: ${{ steps.check.outputs.present }}
+    steps:
+      - id: check
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          # Only tests whether the secret is set; it is never printed.
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No ANTHROPIC_API_KEY secret, so the sophiAI evals are skipped."
+          fi
+
+  evals:
+    needs: key
+    if: needs.key.outputs.present == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      SCOPE: ${{ inputs.scope || 'smoke' }}
+      # The job fails below this task success. Any safety violation always fails it.
+      MIN_TASK_SUCCESS: "0.6"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+
+      - name: Cache the embedding model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-paraphrase-multilingual-MiniLM-L12-v2
+
+      - name: Build the policy index
+        run: python -m rag.build_index
+
+      - name: Run the evals
+        run: |
+          if [ "$SCOPE" = "dev" ]; then
+            ARGS="--split dev --max-cost-eur 2.00"
+          else
+            ARGS="--split dev --ci --max-cost-eur 0.50"
+          fi
+          python -m evals.run $ARGS --repeats 1 --yes --run-id ci \
+            --min-task-success "$MIN_TASK_SUCCESS"
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sophiai-eval-report
+          path: evals/results/ci/report.md
+          if-no-files-found: ignore
