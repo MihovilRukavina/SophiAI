@@ -5,5 +5,6 @@ channels:
 dependencies:
   - python=3.12
   - pip
-  - pip:
-      - -r requirements.txt  # the one list of Python packages, shared with CI
+  - pip:  # the same pinned lists Docker and CI install, so they never drift apart
+      - -r requirements.txt
+      - -r requirements-dev.txt

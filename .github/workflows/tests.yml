@@ -1,5 +1,6 @@
-# sophiAI: lint and the normal test suite on every push and pull request.
-# No API key needed: the tests use the fake LLM client and a fake embedding function.
+# sophiAI: lint, the normal test suite and the Docker image on every push and pull request.
+# No API key needed: the tests use the fake LLM client and a fake embedding function, and the
+# container's /health does not call the model.
 name: tests
 
 on:
@@ -20,16 +21,35 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: requirements*.txt
 
       - name: Install dependencies
         run: |
-          # CPU-only torch: the default Linux wheel brings GBs of CUDA libraries.
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -r requirements.txt
+          # CPU-only torch (the version pinned in requirements.txt): the default Linux wheel
+          # brings GBs of CUDA libraries.
+          pip install "$(grep '^torch==' requirements.txt)" --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt -r requirements-dev.txt
 
       - name: Ruff
         run: ruff check .
 
       - name: Pytest (fake LLM only; slow and live tests are skipped by pyproject.toml)
-        run: pytest
+        run: pytest --cov
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start the container, wait until it is healthy
+        run: |
+          cp .env.example .env  # no API key: the container must start without one
+          docker compose up --build --detach --wait --wait-timeout 180
+
+      - name: Check /health
+        run: curl --fail --silent --show-error http://127.0.0.1:8000/health
+
+      - name: Container logs
+        if: always()
+        run: docker compose logs

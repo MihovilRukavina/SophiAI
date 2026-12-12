@@ -1,0 +1,2 @@
+# Shell scripts keep LF endings on Windows checkouts too, or sh in the container fails.
+*.sh text eol=lf

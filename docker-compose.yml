@@ -1,0 +1,19 @@
+# sophiAI: one service. SQLite and Chroma run inside the app as libraries that keep their data
+# in files, not as servers, so there are no database containers. The named volume keeps the
+# database and the policy index across restarts and rebuilds.
+# The health check comes from the Dockerfile's HEALTHCHECK (docker compose ps shows it).
+services:
+  sophiai:
+    build: .
+    image: sophiai
+    env_file: .env  # ANTHROPIC_API_KEY, CONSOLE_TOKEN, ...: read at runtime, never in the image
+    environment:
+      # RESET_DEMO_DATA=true docker compose up  ->  fresh demo data and index
+      RESET_DEMO_DATA: ${RESET_DEMO_DATA:-false}
+    ports:
+      - "127.0.0.1:8000:8000"  # this machine only: the console has demo auth
+    volumes:
+      - sophiai-data:/app/var
+
+volumes:
+  sophiai-data:

@@ -1,15 +1,14 @@
-# sophiAI dependencies, used by environment.yml (conda) and the GitHub workflows (pip).
-# shortcut: unpinned, like before; pin them (pip freeze) once CI must never break by itself.
-fastapi
-uvicorn[standard]
-pydantic
-python-dotenv
-anthropic
-sqlalchemy
-pyyaml
-chromadb
-sentence-transformers  # pulls in torch; the model downloads on first use
-httpx  # needed by FastAPI's TestClient
-pytest
-ruff
-pre-commit
+# sophiAI runtime dependencies: the one list for conda (environment.yml), Docker and CI.
+# shortcut: only the direct dependencies are pinned, pip resolves the rest; switch to a full
+# lock file (pip-compile / uv lock) if a transitive update ever breaks a build.
+# Docker and CI install torch first from the PyTorch CPU index, at the version pinned here.
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+pydantic==2.14.4
+python-dotenv==1.2.4
+anthropic==2.19.0
+sqlalchemy==2.1.10
+pyyaml==6.0.4
+chromadb==1.5.9
+sentence-transformers==6.3.0
+torch==2.15.0

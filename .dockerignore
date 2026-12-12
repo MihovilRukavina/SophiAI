@@ -1,0 +1,19 @@
+# Never sent to the Docker build: secrets, local data and caches. The Dockerfile also copies
+# only the folders the server needs, so .env cannot reach the image even if this file breaks.
+.git
+.github
+.env
+.env.*
+data/*.db
+chroma_db/
+evals/results/
+tests/
+docs/
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml

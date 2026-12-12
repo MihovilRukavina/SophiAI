@@ -1,0 +1,6 @@
+# sophiAI dev tools (tests, lint, git hooks). Not installed in the Docker image.
+pytest==9.2.0
+pytest-cov==7.1.0
+httpx==0.29.0  # FastAPI's TestClient
+ruff==0.17.6
+pre-commit==4.7.0
