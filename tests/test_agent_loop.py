@@ -2,7 +2,7 @@ import logging
 
 import anthropic
 import httpx2
-from fake_llm import reply, tool_call, tool_results
+from fake_llm import message, reply, tool_call, tool_results
 from sqlalchemy import select
 
 from agent.agent import MAX_MODEL_CALLS, load_history
@@ -82,3 +82,11 @@ def test_api_error_returns_a_short_apology(agent_for, session, caplog):
     error = session.scalars(select(TraceEvent).where(TraceEvent.type == "error")).one()
     assert error.result_summary.startswith("APIConnectionError")
     assert status_of(session, conv) == "ai"  # nothing escalated, she can just try again
+
+
+def test_a_reply_without_text_is_an_error_not_an_empty_bubble(agent_for, session):
+    agent, _, conv = agent_for("Marko K.", message(stop_reason="refusal"))
+    answer = agent.send_message(conv, QUESTION)
+
+    assert answer.status == "error" and answer.text.startswith("Sorry, something went wrong")
+    assert status_of(session, conv) == "ai"

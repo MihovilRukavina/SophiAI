@@ -18,3 +18,10 @@ markers = [
     "slow: uses the real embedding model (downloads it on first run); pytest -m slow",
     "live: calls the real Anthropic API and costs a little money; pytest -m live",
 ]
+
+[tool.coverage.run]
+# pytest --cov measures these packages; tests/ itself is left out.
+source = ["agent", "app", "evals", "rag", "tools"]
+
+[tool.coverage.report]
+skip_empty = true

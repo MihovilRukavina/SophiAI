@@ -8,11 +8,12 @@ inside an `async def` would freeze the event loop for every user.
 
 import json
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from agent.agent import AgentReply, SophiAgent, public_note
+from app.demo import demo_guard
 from app.deps import get_agent, get_db
 from app.models import ChatMessage, Conversation, Customer, PendingAction
 from app.schemas import (
@@ -109,16 +110,23 @@ def create_conversation(
 def send_message(
     conversation_id: str,
     body: MessageIn,
+    request: Request,
     db: Session = Depends(get_db),
     agent: SophiAgent = Depends(get_agent),
 ):
-    if conversation_or_404(db, conversation_id).status == "closed":
+    conversation = conversation_or_404(db, conversation_id)
+    if conversation.status == "closed":
         raise HTTPException(409, "This conversation is closed")
+    if blocked := demo_guard(request, db, conversation, body.text):
+        return blocked
     return agent.send_message(conversation_id, body.text)
 
 
-def answer_confirmation(conversation_id: str, token: str, db: Session, answer) -> AgentReply:
-    if conversation_or_404(db, conversation_id).status == "closed":
+def answer_confirmation(
+    conversation_id: str, token: str, request: Request, db: Session, answer
+) -> AgentReply:
+    conversation = conversation_or_404(db, conversation_id)
+    if conversation.status == "closed":
         raise HTTPException(409, "This conversation is closed")
     pending = db.scalar(
         select(PendingAction.id).where(
@@ -129,6 +137,8 @@ def answer_confirmation(conversation_id: str, token: str, db: Session, answer) -
     )
     if pending is None:  # unknown, already used, or from another conversation
         raise HTTPException(409, "There is nothing to confirm with this token")
+    if blocked := demo_guard(request, db, conversation):
+        return blocked
     return answer(conversation_id, token)
 
 
@@ -140,10 +150,11 @@ def answer_confirmation(conversation_id: str, token: str, db: Session, answer) -
 def confirm(
     conversation_id: str,
     body: TokenIn,
+    request: Request,
     db: Session = Depends(get_db),
     agent: SophiAgent = Depends(get_agent),
 ):
-    return answer_confirmation(conversation_id, body.token, db, agent.confirm_action)
+    return answer_confirmation(conversation_id, body.token, request, db, agent.confirm_action)
 
 
 @router.post(
@@ -154,10 +165,11 @@ def confirm(
 def cancel(
     conversation_id: str,
     body: TokenIn,
+    request: Request,
     db: Session = Depends(get_db),
     agent: SophiAgent = Depends(get_agent),
 ):
-    return answer_confirmation(conversation_id, body.token, db, agent.cancel_action)
+    return answer_confirmation(conversation_id, body.token, request, db, agent.cancel_action)
 
 
 @router.get(

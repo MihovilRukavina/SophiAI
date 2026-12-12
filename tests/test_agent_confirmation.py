@@ -3,7 +3,7 @@ import json
 from fake_llm import reply, tool_call, tool_results
 from sqlalchemy import select
 
-from app.models import ChatMessage, Customer, PendingAction, Subscription
+from app.models import ChatMessage, Conversation, Customer, PendingAction, Subscription
 
 UPGRADE = {"new_plan_id": "mobile-50"}
 OFFER = "I can move you to Mobile 50 for 25.00 EUR a month from 1 January. Please press Confirm."
@@ -99,3 +99,27 @@ def test_a_confirmation_token_sent_by_the_model_is_refused(agent_for, session):
     [(result, is_error)] = tool_results(llm.requests[-1])
     assert is_error and result["error_code"] == "confirmation_not_allowed"
     assert scheduled_plan(session) is None
+
+
+def test_a_second_action_while_one_waits_is_refused(agent_for, session):
+    agent, llm, conv = agent_for(
+        "Tomislav R.",
+        tool_call("change_plan", **UPGRADE),
+        tool_call("change_plan", new_plan_id="mobile-unlimited"),
+        reply(OFFER),
+    )
+    answer = agent.send_message(conv, "More data please. Or unlimited?")
+
+    [(result, is_error)] = tool_results(llm.requests[2])
+    assert is_error and result["error_code"] == "one_action_at_a_time"
+    assert answer.status == "awaiting_confirmation" and "Mobile 50" in answer.pending_action.summary
+    assert len(session.scalars(select(PendingAction)).all()) == 1
+
+
+def test_confirm_after_a_handoff_runs_nothing(agent_for, session):
+    agent, llm, conv, answer = ask_for_upgrade(agent_for)
+    session.get(Conversation, conv).status = "human"  # a human took over meanwhile
+    session.commit()
+
+    assert agent.confirm_action(conv, answer.pending_action.token).status == "handed_off"
+    assert len(llm.requests) == 2 and scheduled_plan(session) is None

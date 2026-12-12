@@ -53,3 +53,8 @@ EUR_PER_USD = 0.86  # TODO: check today's exchange rate; only used for estimates
 # The human console (/console) sends this shared token as the X-Console-Token header.
 # Empty means the console API refuses everyone. A demo shortcut, not real authentication.
 CONSOLE_TOKEN = os.getenv("CONSOLE_TOKEN", "")
+
+# Public demo protection (app/demo.py, docs/deploy.md): rate limit, shorter messages and a
+# global daily budget, so strangers cannot spend the API money. Off unless DEMO_MODE=true.
+DEMO_MODE = os.getenv("DEMO_MODE") == "true"
+DEMO_DAILY_BUDGET_EUR = float(os.getenv("DEMO_DAILY_BUDGET_EUR") or 1.00)

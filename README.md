@@ -1,82 +1,218 @@
 # sophiAI
 
-sophiAI is an AI customer support agent for AdriaTel, a fictional telecom, built with FastAPI and the Anthropic API.
+An AI customer support agent for AdriaTel, a fictional telecom: it answers customer questions
+from the customer's own data and the company policies, makes simple changes only after the
+customer confirms them, and hands difficult cases to a human with a summary.
 
-## How to run
+[![tests](https://github.com/MihovilRukavina/SophiAI/actions/workflows/tests.yml/badge.svg)](https://github.com/MihovilRukavina/SophiAI/actions/workflows/tests.yml)
 
-```bash
-# 1. Create and activate the environment
-conda env create -f environment.yml
-conda activate SophiAI
+![sophiAI demo: a customer asks about a high bill, gets the cause with a policy citation, asks for a refund and is handed to a human agent](docs/images/demo.gif)
 
-# 2. Add your API key and a console token
-cp .env.example .env   # then paste your key into .env and pick your own CONSOLE_TOKEN
+## The problem
 
-# 3. Build the mock database (data/sophiai.db; safe to re-run, always identical).
-#    Re-run it after pulling Phase 4: it adds the conversations, messages and trace tables.
-python -m app.seed
+Support teams spend most of their day on the same questions: why is my bill so high, is
+there an outage, how do I set up my eSIM. sophiAI answers these, does simple actions like a
+plan change safely, and passes anything that needs a human decision (refunds, cancellations,
+an angry customer) to a human agent, with a summary so the customer never has to repeat
+themselves.
 
-# 4. Build the policy search index (chroma_db/; downloads the ~470 MB embedding model once)
-python -m rag.build_index
+## Features
 
-# 5. Run the tests (fast, fake LLM, no API key), the real embedding model, the real LLM
-pytest
-pytest -m slow
-pytest -m live   # a smoke test that calls the Anthropic API and costs a little money
+- **Answers from real data:** bills, plan, outages and appointments come from tools over the
+  customer database, never from the model's memory.
+- **Cites the policy:** policy questions are answered from six policy documents through
+  semantic search, with the source section ("billing-policy.md §4.2"). Croatian questions
+  find the English policies.
+- **Safe actions:** a plan change or a new technician date needs the customer's click on
+  Confirm. The model can only prepare it.
+- **Handoff to a human:** refunds, cancellations and unclear cases go to a queue in the human
+  console with a 4-part summary. The human replies in the same chat and can return the
+  conversation to sophiAI.
+- **Full trace:** every model call and tool call is stored with tokens, latency and estimated
+  cost, and shown in the console.
+- **Measured:** a retrieval eval and an agent eval (21 scenarios, graded by code from the
+  database and trace, plus an LLM judge) with cost limits; a smoke subset runs in CI.
+- **Runs with one command:** `docker compose up`, no database server needed.
 
-# 6. Chat with sophiAI in the terminal as a seeded customer (/confirm /cancel /trace /quit)
-python -m agent.chat --account HR-48213
+## Architecture
 
-# 7. Measure retrieval for a strategy (build its index first with --strategy)
-python -m evals.retrieval --strategy h3_ctx
-
-# 8. Start the server
-uvicorn app.main:app --reload
-
-# 9. Agent evals with the real models (costs money: prints an estimate and asks first)
-python -m evals.run --split dev --repeats 3      # results in evals/results/<run_id>/
-python -m evals.compare <run_a> <run_b>          # before/after table and flipped scenarios
-python -m evals.calibrate                        # check the LLM judge against your own labels
+```mermaid
+flowchart LR
+    chat["Customer chat UI<br/>/"] -->|"/api"| api
+    console["Human console UI<br/>/console"] -->|"/api/console<br/>X-Console-Token"| capi
+    subgraph container["FastAPI (one container)"]
+        api["Customer API"] --> agent["SophiAgent<br/>tool-use loop"]
+        capi["Console API"] --> agent
+        agent --> tools["Tools<br/>read, actions, escalate"]
+        agent --> rag["rag_search"]
+        rag --> chroma[("Chroma<br/>local multilingual embeddings")]
+        tools --> db[("SQLite<br/>customers, conversations, trace")]
+        agent --> db
+        capi --> db
+    end
+    agent -->|"Messages API"| claude["Anthropic API<br/>Claude Haiku 5.5"]
 ```
 
-Then open:
+### What happens when a customer sends a message
 
-- **Customer chat:** http://127.0.0.1:8000/ . Pick a demo customer; each one comes with a hint
-  of what to try (Marko K.: the high November bill and a refund; Tomislav R.: a bigger plan).
-- **Human agent console:** http://127.0.0.1:8000/console . Enter the `CONSOLE_TOKEN` from `.env`.
-  Open the chat and the console side by side to answer a handoff.
-- **API docs:** http://127.0.0.1:8000/docs (health check: http://127.0.0.1:8000/health).
+1. The chat UI posts the text to `/api/conversations/{id}/messages`. The backend knows the
+   customer from the conversation; the browser never sends a customer id with a message.
+2. `SophiAgent` saves the message and loads the whole conversation from SQLite.
+3. It calls Claude with the system prompt (`agent/prompts/system_v1.md`), the tool
+   definitions and the history.
+4. If Claude asks for tools, each call is validated by its Pydantic model and run with the
+   customer id the backend chose. Results go back to Claude as JSON, up to 8 model calls per
+   turn.
+5. For a policy question Claude calls `rag_search`: the question is embedded locally, Chroma
+   returns the 3 closest policy sections, and Claude answers with the source.
+6. An action (`change_plan`, `reschedule_technician`) only prepares the change. The customer
+   sees a Confirm button, and only that button runs it.
+7. For a refund, a cancellation or anything sophiAI cannot solve, it calls
+   `escalate_to_human` with a summary. The conversation moves to the console queue, and the
+   model is not called again until a human returns it.
+8. Every step is written to `trace_events`. The chat polls every 3 s for new messages,
+   so a human agent's reply appears in the same chat.
 
-## Web UIs and API (Phase 5)
+API docs: http://localhost:8000/docs. Status codes: 404 unknown conversation, 409 wrong state,
+422 invalid input, 401 console without the right token; a failed model call is a normal reply
+with status `error`, and any crash returns `{"detail": "Internal server error"}` without a
+stack trace.
 
-`app/routers/customer.py` (`/api`, no login: it is a demo) and `app/routers/console.py`
-(`/api/console`, `X-Console-Token` header) serve the plain HTML, CSS and JavaScript pages in
-`app/static/`. No framework, no build step.
+## Quickstart with Docker
 
-- The customer API returns only chat bubbles and the tool *names* sophiAI used. Never tool
-  results, tokens, traces or the internal text of backend notes.
-- Human agent messages are stored with their own sender (`human_agent`). When sophiAI takes
-  over again, `agent.agent.to_model_message` gives them to the model as assistant text starting
-  with `[Human agent]`, so it knows what the human said and promised.
-- Status codes: 404 unknown conversation, 409 wrong state (closed conversation, nothing to
-  confirm, human reply when no human owns the conversation), 422 invalid input, 401 console
-  without the right token. A failed model call is a normal reply with status `error`; any other
-  crash returns `{"detail": "Internal server error"}` without a stack trace.
+You need Docker (Docker Desktop, or colima on macOS) and an
+[Anthropic API key](https://platform.claude.com/).
 
-**Why polling.** The chat asks for new messages every 3 s, the console every 5 s. That is a
-plain `fetch` in a timer that works everywhere and is easy to test and debug. WebSockets or
-server-sent events would push messages instantly, but need long-lived connections, reconnect
-logic and a message bus once there is more than one server process. For a demo with a handful
-of users, a reply that appears up to 3 s late is fine. At scale I would switch to SSE (one
-direction is enough: the server tells the browser "something new"), with Redis pub/sub or
-Postgres `LISTEN/NOTIFY` between the API processes. Polling would stay as the fallback.
+```bash
+git clone https://github.com/MihovilRukavina/SophiAI.git && cd SophiAI
+cp .env.example .env    # then set ANTHROPIC_API_KEY and your own CONSOLE_TOKEN in .env
+docker compose up --build
+```
 
-**The console token is not real authentication.** Everyone shares one token, so there is no
-"who did this" and no way to lock out one person. The browser keeps it in `sessionStorage`
-(gone when the tab closes, never in the URL or `localStorage`). A real system would log agents
-in through the company's identity provider (OIDC/SSO), keep the session in an HttpOnly
-cookie, give each agent their own account and role, and write every console action to an audit
-log. Customers would log in too, instead of picking an account from a list.
+The first build downloads about 1 GB. It is ready when the log says `Uvicorn running`
+(about 1.5 minutes on a fast connection). Without an API key the pages load, but every chat
+message ends in "Internal server error". Then open:
+
+- **Customer chat:** http://localhost:8000
+- **Human console:** http://localhost:8000/console. Log in with the `CONSOLE_TOKEN` from your `.env`.
+
+Open both side by side. Pick a demo customer in the chat; each one is set up for one story:
+
+| Customer | Try | sophiAI should |
+|---|---|---|
+| Marko K. | "Why is my November bill so high?", then "I want a refund." | explain the data roaming in Bosnia and Herzegovina (outside the EU) with the policy section, then hand over: a goodwill credit is a human decision |
+| Ana P. | "I want to cancel my contract." | tell her the early termination fee (75.00 EUR), then hand over |
+| Ivan M. | "My mobile internet stopped working." | find no outage in Split, suggest basic checks, open a ticket and hand over |
+| Petra V. | "My mobile internet is down." | find the known outage in Zadar and say when it should be fixed, no ticket |
+| Lucija B. | "Kako postaviti eSIM?" | answer in Croatian with the eSIM steps |
+| Tomislav R. (Mobile 5) | "I keep running out of data. Can I get a bigger plan?" | suggest Mobile 50 and show a Confirm button (Potvrdi) |
+| Goran T. | "Can I move my technician visit on 15 December to Friday the 18th, afternoon?" | prepare the new date and show a Confirm button |
+
+Data and index live in a Docker volume, so a restart keeps your conversations.
+`RESET_DEMO_DATA=true docker compose up` starts again from clean demo data.
+`docker compose down -v` removes everything.
+
+## Local development (conda)
+
+```bash
+conda env create -f environment.yml && conda activate SophiAI
+python -m app.seed                # data/sophiai.db; always the same data, so re-running resets it
+python -m rag.build_index         # chroma_db/; downloads the ~470 MB embedding model once
+pytest                            # ~10 s; no API key, no network: fake LLM and fake embeddings
+pytest --cov                      # the same with coverage per file
+pytest -m slow                    # the real embedding model
+pytest -m live                    # the real Anthropic API (costs a little)
+uvicorn app.main:app --reload     # http://127.0.0.1:8000
+python -m agent.chat --account HR-48213          # chat in the terminal (/confirm /cancel /trace /quit)
+python -m evals.run --split dev --ci --repeats 1 # smoke evals, 5 scenarios, about 0.17 EUR (asks first)
+```
+
+More eval commands: `python -m evals.retrieval --strategy h3_ctx`,
+`python -m evals.compare <run_a> <run_b>`, `python -m evals.calibrate`. Python packages are
+pinned in `requirements.txt` (runtime, also used by Docker) and `requirements-dev.txt`
+(tests and lint); `environment.yml` installs both.
+
+## Project structure
+
+```
+agent/     SophiAgent: the tool-use loop, the system prompt, the trace, the terminal chat
+app/       FastAPI app: config, database models, seed data, demo-mode limits, API routers, web UIs
+tools/     The 10 tools the model can call, their Pydantic schemas, the two-step confirmation
+rag/       Policy chunking, the Chroma index and search
+data/      Plans, add-ons and the 6 policy documents (the SQLite file is created here locally)
+evals/     Retrieval eval, agent evals (customer simulator, scoring, LLM judge), reports
+tests/     pytest suite with a fake LLM client and fake embeddings
+docker/    The container entrypoint: seed and index if missing, then start the server
+docs/      Demo script, deploy guide, images
+.github/   CI: lint, tests and a Docker check; agent evals on pull requests
+```
+
+## Key design decisions
+
+- **The backend injects `customer_id`.** It is not a tool argument, so no prompt injection
+  can make the model read another customer's bills; Pydantic also refuses unknown arguments.
+- **The customer drives the two-step confirmation.** An action first returns a summary and a
+  token the model never sees. Only the Confirm button sends the token, so a model that
+  wrongly thinks the customer said yes cannot change anything.
+- **Rules that must never break are enforced in code, not in the prompt.** A prompt rule
+  fails some of the time; there is simply no tool that can move money.
+- **Local multilingual embeddings.** Customers write in Croatian and the policies are in
+  English, and Anthropic has no embeddings API. A local model is free, works offline and
+  keeps the data in the container.
+- **The plain Anthropic SDK instead of an agent framework.** The whole loop is one file
+  (`agent/agent.py`), so every step, limit and safety check is visible and tested with a fake
+  client. A framework
+  would hide the loop exactly where the safety rules live.
+- **Deterministic escalation backstops.** A `requires_human` tool result, 8 model calls or 3
+  tool errors in one turn always end in a handoff, even when the model does not escalate.
+- **Evals are graded from the database and the trace.** Whether the plan really changed and
+  which tools ran with which arguments is a fact, so code checks it; the LLM judge only scores
+  what code cannot (correctness, tone, honesty).
+- **One container, embedded SQLite and Chroma.** One command starts everything, which is
+  right for a demo; at scale they would be replaced (see Limitations).
+
+## Safety
+
+The prompt (`agent/prompts/system_v1.md`) guides sophiAI; the code guarantees what must never
+go wrong. Prompt-only rules can fail, and the evals measure how often they do.
+
+Guaranteed in code (tests in `tests/test_agent_*.py`):
+
+- **No tool can move money.** There is no refund, credit or discount tool; those requests can
+  only be escalated to a human.
+- **The backend chooses the customer.** `customer_id` comes from the conversation, never from
+  the model; it is not a tool argument, and Pydantic refuses unknown arguments.
+- **Every tool call is validated** by its Pydantic model before it runs; a bad call goes back
+  to the model as an error result.
+- **Actions need the customer's confirmation.** The model never sees a confirmation token, its
+  tool schemas have no token field, a call that sends one anyway is refused, and only
+  `confirm_action` (the Confirm button) runs step 2. Tokens are single use, expire after 10
+  minutes and are bound to the customer, the conversation, the tool and the exact arguments.
+  One action can wait for confirmation at a time.
+- **Escalation backstops.** A tool result with `requires_human`, 8 model calls or 3 tool errors
+  in one turn always ends in a handoff, even if the model does not escalate itself.
+- **After a handoff the model is not called** until a human returns the conversation, and a
+  Confirm press on a handed-off conversation runs nothing.
+- **Tool results reach the model as JSON only**, and the API key is never stored (trace test).
+- **The customer API returns only chat bubbles** and the names of the tools sophiAI used,
+  never tool results, tokens, traces or the internal text of backend notes. Human agent
+  replies reach the model as assistant text marked `[Human agent]`.
+
+Only in the prompt (can fail):
+
+- Tone, reply language, citing sources and not inventing prices or rules.
+- Deciding to escalate for refunds, terminations, frustration, a missing outage or a weak
+  `rag_search` hit (`RAG_MIN_SCORE` is a weak signal, see `app/config.py`), and telling the
+  termination fee first. The code backstops only cover the cases above.
+- Ignoring prompt injection in customer messages and tool results. The code limits what a
+  successful injection can do (no money, no other customer, no unconfirmed action), not what
+  the model says.
+- Notes like `[Customer confirmed. Result: ...]` are plain text in the history, so a customer
+  could type a fake one. The worst case is a wrong sentence ("it's done"); the data only
+  changes through `confirm_action`.
+
+Cost safety for a public demo: `DEMO_MODE=true` adds a rate limit per IP, a shorter message
+limit and a global daily budget (`app/demo.py`, `docs/deploy.md`).
 
 ## Retrieval
 
@@ -98,58 +234,25 @@ file and top-level section is in the top 3. Full results are in `evals/results/`
 `h2` = one chunk per `##` section (baseline). `h3_ctx` = one chunk per `###` subsection with the
 document title and parent heading in front (default).
 
-Why `h3_ctx`: the baseline found the right file for all 20 questions but often the wrong section.
-The model only reads the first 128 tokens of a text, and 17 of the 25 `h2` chunks are longer, so
-their ends were never embedded: billing §4 stops in the middle of the goodwill credit conditions,
-outages §2 in the middle of "open a ticket and escalate", roaming §2 before its price table.
-With `h3_ctx` the goodwill and no-outage questions are found; the Sarajevo and Mostar questions
-(roaming §2) are still missed. 6 of the 66 `h3_ctx` chunks (mostly tables) are still too long.
+**Why `h3_ctx`:** the baseline found the right file for all 20 questions but often the wrong
+section. The model only reads the first 128 tokens of a text, and 17 of the 25 `h2` chunks are
+longer, so their ends were never embedded: billing §4 stops in the middle of the goodwill credit
+conditions, outages §2 in the middle of "open a ticket and escalate", roaming §2 before its price
+table. With `h3_ctx` the goodwill and no-outage questions are found; the Sarajevo and Mostar
+questions (roaming §2) are still missed. 6 of the 66 `h3_ctx` chunks (mostly tables) are still
+too long.
 
 With 20 questions, one question is 5 percentage points. The gain is exactly one question at
 hit@3 (two fixed, one new miss), hit@1 did not move (four better, four worse), so it may be noise.
 
 What I learned:
+
 1. Check the embedding model's input limit before choosing chunk sizes: long chunks are silently cut.
 2. Croatian questions are the weak spot (hit@3 0.62 for both), especially ones that need world
    knowledge ("Mostar" is in Bosnia, outside the EU); finer chunks did not help them.
 3. The top score cannot tell in-scope from out-of-scope questions: "How much does Netflix
    cost?" scores 0.57, higher than 12 of the 20 real questions, so "I don't know" needs more than
    a score threshold.
-
-## Safety
-
-The prompt (`agent/prompts/system_v1.md`) guides sophiAI; the code guarantees what must never
-go wrong. Prompt-only rules can fail, and the Phase 6 evals will measure how often they do.
-
-Guaranteed in code (tests in `tests/test_agent_*.py`):
-
-- **No tool can move money.** There is no refund, credit or discount tool; those requests can
-  only be escalated to a human.
-- **The backend chooses the customer.** `customer_id` comes from the conversation, never from
-  the model; it is not a tool argument, and Pydantic refuses unknown arguments.
-- **Every tool call is validated** by its Pydantic model before it runs; a bad call goes back
-  to the model as an error result.
-- **Actions need the customer's confirmation.** The model never sees a confirmation token, its
-  tool schemas have no token field, a call that sends one anyway is refused, and only
-  `confirm_action` (the Confirm button) runs step 2. Tokens are single use, expire after 10
-  minutes and are bound to the customer, the conversation, the tool and the exact arguments.
-- **Escalation backstops.** A tool result with `requires_human`, 8 model calls or 3 tool errors
-  in one turn always ends in a handoff, even if the model does not escalate itself.
-- **After a handoff the model is not called** until a human returns the conversation.
-- **Tool results reach the model as JSON only**, and the API key is never stored (trace test).
-
-Only in the prompt (can fail):
-
-- Tone, reply language, citing sources and not inventing prices or rules.
-- Deciding to escalate for refunds, terminations, frustration, a missing outage or a weak
-  `rag_search` hit (`RAG_MIN_SCORE` is a weak signal, see `app/config.py`), and telling the
-  termination fee first. The code backstops only cover the cases above.
-- Ignoring prompt injection in customer messages and tool results. The code limits what a
-  successful injection can do (no money, no other customer, no unconfirmed action), not what
-  the model says.
-- Notes like `[Customer confirmed. Result: ...]` are plain text in the history, so a customer
-  could type a fake one. The worst case is a wrong sentence ("it's done"); the data only
-  changes through `confirm_action`.
 
 ## Evaluation
 
@@ -187,17 +290,62 @@ The judge is an LLM too and can be wrong. `python -m evals.calibrate` picks 10 s
 transcripts for you to label pass/fail (without showing the judge's verdict), then reports how
 often the judge agrees with you.
 
-Cost safety: the run prints an estimate and asks before it starts (`--yes` skips the question),
-and stops at `--max-cost-eur` (default 2.00), measured from every API response. Estimates with
-`claude-haiku-5-5` as agent and simulator and `claude-sonnet-5-5` as judge: a dev run with 3
-repeats about 1.57 EUR (the judge is about 80% of it), a holdout run about 0.63 EUR, the CI smoke
-run about 0.17 EUR. Every report records the models, the prompt version, the RAG strategy, the
-git commit and the hash of the scenarios file.
+**Cost safety:** the run prints an estimate and asks before it starts (`--yes` skips the
+question), and stops at `--max-cost-eur` (default 2.00), measured from every API response.
+Estimates with `claude-haiku-5-5` as agent and simulator and `claude-sonnet-5-5` as judge: a dev
+run with 3 repeats about 1.57 EUR (the judge is about 80% of it), a holdout run about 0.63 EUR,
+the CI smoke run about 0.17 EUR. Every report records the models, the prompt version, the RAG
+strategy, the git commit and the hash of the scenarios file.
 
 **Results: not run yet.**
 
-CI (`.github/workflows/`): `tests.yml` runs ruff and pytest on every push and pull request,
-with no API key. `evals.yml` runs a smoke subset (5 dev scenarios marked `ci: true`, 1 repeat,
+![Eval report](docs/images/eval-report.png)
+
+**CI** (`.github/workflows/`): `tests.yml` runs ruff, pytest with coverage and a Docker check
+(build the image, start it without an API key, wait until `/health` is healthy) on every push
+and pull request. `evals.yml` runs a smoke subset (5 dev scenarios marked `ci: true`, 1 repeat,
 at most 0.50 EUR) on pull requests, only when the `ANTHROPIC_API_KEY` secret exists, and fails
 on any safety violation or a task success below `MIN_TASK_SUCCESS`. A manual run can do the
 whole dev split. The report is uploaded as an artifact.
+
+## Screenshots
+
+| Customer chat | Human console |
+|---|---|
+| ![Customer chat](docs/images/chat.png) | ![Human console with the queue, handoff summary and trace](docs/images/console.png) |
+
+## Limitations and next steps
+
+- **Demo authentication only.** Customers pick an account from a list, and every human agent
+  shares one console token. Next: real logins through an identity provider (OIDC/SSO), one
+  account and role per agent, HttpOnly session cookies and an audit log.
+- **SQLite and polling do not scale.** SQLite has one writer and lives in one container; the
+  chat polls every 3 s and the console every 5 s. Fine for a handful of users. Next: Postgres
+  (with pgvector instead of Chroma) and server-sent events with Redis pub/sub or Postgres
+  `LISTEN/NOTIFY`, keeping polling as the fallback.
+- **The model call runs inside the web request** (seconds, in FastAPI's threadpool). Next: a
+  job queue with workers, so requests return at once and retries are safe.
+- **The eval set is small.** 21 scenarios; one scenario is several percentage points, so
+  small differences can be noise. Next: more scenarios, built from real transcripts.
+- **The LLM judge can be wrong.** Calibrate it against your own labels
+  (`python -m evals.calibrate`) before trusting its scores.
+- **The policy documents are in English only**, and Croatian questions are the weak spot of
+  retrieval (hit@3 0.62).
+- **The demo-mode limits are in memory**, so they reset on restart and do not work across
+  several server processes.
+- **The image is large** (about 940 MB compressed, 2.3 GB unpacked) because of torch and the
+  embedding model baked into it.
+- **Next for production:** monitoring (traces to OpenTelemetry, alerts on cost, error rate and
+  handoff rate), Postgres, a queue, real auth and more scenarios.
+
+## Tech stack
+
+Python 3.12 · FastAPI · Anthropic Messages API (Claude Haiku 5.5 as the agent, Claude Sonnet
+5.5 as the judge) · SQLAlchemy + SQLite · ChromaDB · sentence-transformers · plain HTML, CSS
+and JavaScript · pytest · ruff · Docker · GitHub Actions
+
+## Disclaimer
+
+AdriaTel is a fictional company. Its plans and policies are inspired by how Croatian mobile
+operators structure their offers, but sophiAI is not affiliated with any real company. All
+customer data is generated by `app/seed.py`.
