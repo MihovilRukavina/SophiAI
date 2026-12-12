@@ -28,6 +28,15 @@ function el(tag, className, text) {
   return node;
 }
 
+// Message text with **bold** shown as <strong>. Still only text nodes, no HTML parsing.
+function richText(className, text) {
+  const node = el("p", className);
+  text.split(/\*\*(.+?)\*\*/).forEach((part, i) => {
+    if (part) node.append(i % 2 ? el("strong", "", part) : part);
+  });
+  return node;
+}
+
 function show(node) {
   $("messages").append(node);
   $("messages").scrollTop = $("messages").scrollHeight;
@@ -38,7 +47,7 @@ function bubble(message) {
   if (message.sender === "system") return show(el("p", "note", message.text));
   const node = el("div", `bubble ${message.sender}`);
   if (LABELS[message.sender]) node.append(el("span", "sender", LABELS[message.sender]));
-  node.append(el("p", "text", message.text));
+  node.append(richText("text", message.text));
   if (message.tools.length) {
     const chips = el("ul", "chips");
     chips.setAttribute("aria-label", "Tools sophiAI used");

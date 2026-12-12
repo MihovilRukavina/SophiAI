@@ -30,6 +30,15 @@ function el(tag, className, text) {
   return node;
 }
 
+// Message text with **bold** shown as <strong>. Still only text nodes, no HTML parsing.
+function richText(className, text) {
+  const node = el("p", className);
+  text.split(/\*\*(.+?)\*\*/).forEach((part, i) => {
+    if (part) node.append(i % 2 ? el("strong", "", part) : part);
+  });
+  return node;
+}
+
 function waited(seconds) {
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
 }
@@ -56,7 +65,7 @@ function renderQueue(queue) {
 function messageNode(message) {
   if (message.sender === "system") return el("p", "note", message.text);
   const node = el("div", `bubble ${message.sender}`);
-  node.append(el("span", "sender", LABELS[message.sender]), el("p", "text", message.text));
+  node.append(el("span", "sender", LABELS[message.sender]), richText("text", message.text));
   if (message.tools.length) {
     const chips = el("ul", "chips");
     chips.setAttribute("aria-label", "Tools sophiAI used");
