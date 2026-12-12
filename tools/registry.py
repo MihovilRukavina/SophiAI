@@ -20,6 +20,10 @@ TWO_STEPS = (
     "the summary to the customer, and call it again with the token and exactly the same "
     "arguments only after the customer clearly says yes."
 )
+AGENT_CONFIRMATION = (
+    " Call it once: it changes nothing by itself. The system then shows the customer a Confirm "
+    "button and runs the action only if they press it."
+)
 
 
 @dataclass(frozen=True)
@@ -90,7 +94,8 @@ TOOLS = [
         "answering. Not for the customer's own data: use get_current_plan or "
         "get_bill_breakdown for that. Base the answer only on the returned text and always "
         "cite the source of each section you use, e.g. (roaming-policy.md §2). If nothing "
-        "relevant comes back, say you are not sure and offer a human agent.",
+        "relevant comes back, or low_confidence is true and no other tool supports an answer, "
+        "do not guess: escalate_to_human with reason low_confidence.",
         input_model=rag_search.RagSearchArgs,
         handler=rag_search.rag_search,
     ),
@@ -141,16 +146,21 @@ TOOLS = [
 TOOLS_BY_NAME = {tool.name: tool for tool in TOOLS}
 
 
-def anthropic_tool_definitions() -> list[dict]:
-    """Ready for the `tools` parameter of the Anthropic Messages API."""
-    return [
-        {
-            "name": tool.name,
-            "description": tool.description,
-            "input_schema": tool.input_model.model_json_schema(),
-        }
-        for tool in TOOLS
-    ]
+def anthropic_tool_definitions(for_agent: bool = False) -> list[dict]:
+    """Ready for the `tools` parameter of the Anthropic Messages API.
+
+    for_agent=True is what SophiAgent sends: action tools lose confirmation_token, because only
+    the customer's Confirm button (SophiAgent.confirm_action) may run step 2.
+    """
+    definitions = []
+    for tool in TOOLS:
+        schema = tool.input_model.model_json_schema()
+        description = tool.description
+        if for_agent and tool.requires_confirmation:
+            del schema["properties"]["confirmation_token"]
+            description = description.replace(TWO_STEPS, AGENT_CONFIRMATION)
+        definitions.append({"name": tool.name, "description": description, "input_schema": schema})
+    return definitions
 
 
 def execute_tool(name: str, raw_args: dict, ctx: ToolContext) -> dict:

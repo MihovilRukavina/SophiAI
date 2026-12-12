@@ -144,5 +144,51 @@ class PendingAction(Base):
     tool_name: Mapped[str]
     args_json: Mapped[str]  # the exact arguments the customer is asked to confirm
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    conversation_id: Mapped[str]  # the token only works in the conversation that created it
     expires_at: Mapped[datetime]
     used: Mapped[bool] = mapped_column(default=False)
+
+
+class Conversation(Base):
+    """One chat with one customer. status: "ai", "human" (handed off) or "closed"."""
+
+    __tablename__ = "conversations"
+
+    id: Mapped[str] = mapped_column(primary_key=True)  # random hex
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    status: Mapped[str]
+    created_at: Mapped[datetime]
+
+
+class ChatMessage(Base):
+    """One message as Anthropic content blocks, so the history is replayed exactly."""
+
+    __tablename__ = "messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(ForeignKey("conversations.id"))
+    role: Mapped[str]  # "user" (customer text, tool results, system notes) or "assistant"
+    content_json: Mapped[str]
+    created_at: Mapped[datetime]
+
+
+class TraceEvent(Base):
+    """One step of a turn, for debugging and the human console (see agent/trace.py)."""
+
+    __tablename__ = "trace_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(ForeignKey("conversations.id"))
+    turn: Mapped[int]
+    step: Mapped[int]
+    type: Mapped[str]  # "llm_call", "tool_call", "escalation", "confirmation" or "error"
+    tool_name: Mapped[str | None]
+    args_json: Mapped[str | None]
+    result_summary: Mapped[str | None]  # truncated
+    latency_ms: Mapped[int | None]
+    input_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]
+    estimated_cost_eur: Mapped[float | None]
+    model: Mapped[str]
+    prompt_version: Mapped[str]
+    created_at: Mapped[datetime]

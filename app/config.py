@@ -23,3 +23,24 @@ EMBEDDING_MODEL = (
 )
 CHROMA_DIR = Path(os.getenv("SOPHIAI_CHROMA_DIR") or DATA_DIR.parent / "chroma_db")
 RAG_STRATEGY = "h3_ctx"  # won the retrieval eval against h2; see README "Retrieval"
+
+# rag_search marks its result low_confidence when the best hit scores below this. Picked
+# between the average top-1 scores in evals/results/retrieval_h3_ctx.json: in-scope 0.481,
+# out-of-scope 0.337, midpoint 0.41 (h2: 0.469 / 0.331). It is a weak signal: 7 of the 20
+# real questions (mostly Croatian) score below it, and the out-of-scope Netflix question scores
+# 0.569, so the prompt treats it as "escalate unless another tool supports the answer".
+RAG_MIN_SCORE = 0.41
+
+# The agent (agent/agent.py).
+ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL") or "claude-haiku-5-5"
+ANTHROPIC_TIMEOUT_S = 60.0  # per API call; the client also retries twice (max_retries=2)
+
+# USD per million tokens (input, output), copied in Dec 2026 from the cached Anthropic price
+# list. Check them on https://platform.claude.com/docs/en/about-claude/pricing before trusting
+# the trace's cost numbers. A model missing here gets no cost estimate.
+PRICES_USD_PER_MTOK = {
+    "claude-haiku-5-5": (0.10, 0.50),
+    "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-opus-5-5": (4.00, 20.00),
+}
+EUR_PER_USD = 0.86  # TODO: check today's exchange rate; only used for estimates

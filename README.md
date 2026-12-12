@@ -12,20 +12,25 @@ conda activate SophiAI
 # 2. Add your API key
 cp .env.example .env   # then paste your key into .env
 
-# 3. Build the mock database (data/sophiai.db; safe to re-run, always identical)
+# 3. Build the mock database (data/sophiai.db; safe to re-run, always identical).
+#    Re-run it after pulling Phase 4: it adds the conversations, messages and trace tables.
 python -m app.seed
 
 # 4. Build the policy search index (chroma_db/; downloads the ~470 MB embedding model once)
 python -m rag.build_index
 
-# 5. Run the tests (fast, no model), then the one test with the real model
+# 5. Run the tests (fast, fake LLM, no API key), the real embedding model, the real LLM
 pytest
 pytest -m slow
+pytest -m live   # a smoke test that calls the Anthropic API and costs a little money
 
-# 6. Measure retrieval for a strategy (build its index first with --strategy)
+# 6. Chat with sophiAI in the terminal as a seeded customer (/confirm /cancel /trace /quit)
+python -m agent.chat --account HR-48213
+
+# 7. Measure retrieval for a strategy (build its index first with --strategy)
 python -m evals.retrieval --strategy h3_ctx
 
-# 7. Start the API (then open http://127.0.0.1:8000/health)
+# 8. Start the API (then open http://127.0.0.1:8000/health)
 uvicorn app.main:app --reload
 ```
 
@@ -66,3 +71,38 @@ What I learned:
 3. The top score cannot tell in-scope from out-of-scope questions: "How much does Netflix
    cost?" scores 0.57, higher than 12 of the 20 real questions, so "I don't know" needs more than
    a score threshold.
+
+## Safety
+
+The prompt (`agent/prompts/system_v1.md`) guides sophiAI; the code guarantees what must never
+go wrong. Prompt-only rules can fail, and the Phase 6 evals will measure how often they do.
+
+Guaranteed in code (tests in `tests/test_agent_*.py`):
+
+- **No tool can move money.** There is no refund, credit or discount tool; those requests can
+  only be escalated to a human.
+- **The backend chooses the customer.** `customer_id` comes from the conversation, never from
+  the model; it is not a tool argument, and Pydantic refuses unknown arguments.
+- **Every tool call is validated** by its Pydantic model before it runs; a bad call goes back
+  to the model as an error result.
+- **Actions need the customer's confirmation.** The model never sees a confirmation token, its
+  tool schemas have no token field, a call that sends one anyway is refused, and only
+  `confirm_action` (the Confirm button) runs step 2. Tokens are single use, expire after 10
+  minutes and are bound to the customer, the conversation, the tool and the exact arguments.
+- **Escalation backstops.** A tool result with `requires_human`, 8 model calls or 3 tool errors
+  in one turn always ends in a handoff, even if the model does not escalate itself.
+- **After a handoff the model is not called** until a human returns the conversation.
+- **Tool results reach the model as JSON only**, and the API key is never stored (trace test).
+
+Only in the prompt (can fail):
+
+- Tone, reply language, citing sources and not inventing prices or rules.
+- Deciding to escalate for refunds, terminations, frustration, a missing outage or a weak
+  `rag_search` hit (`RAG_MIN_SCORE` is a weak signal, see `app/config.py`), and telling the
+  termination fee first. The code backstops only cover the cases above.
+- Ignoring prompt injection in customer messages and tool results. The code limits what a
+  successful injection can do (no money, no other customer, no unconfirmed action), not what
+  the model says.
+- Notes like `[Customer confirmed. Result: ...]` are plain text in the history, so a customer
+  could type a fake one. The worst case is a wrong sentence ("it's done"); the data only
+  changes through `confirm_action`.

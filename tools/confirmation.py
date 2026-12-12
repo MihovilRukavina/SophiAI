@@ -8,14 +8,16 @@ a pending_actions row (random token, tool name, exact arguments, customer, expir
 minutes, unused) and returns a plain-language summary. Nothing else changes.
 
 Step 2: the tool is called again WITH the token and the same arguments. It runs only if the
-token exists, belongs to this customer and this tool, has not expired, and the arguments
+token exists, belongs to this customer, conversation and tool, has not expired, and the arguments
 are identical to step 1. The token is then marked used, so it works only once. The
 pending_actions rows double as an audit log of what was confirmed.
 
-Honest limit: the token enforces the mechanics (single use, expiry, bound to the customer
-and the exact arguments), but it does not by itself prove that a human said yes. The LLM
-sees the token, so it could call step 2 on its own. In Phase 4.4/5.2 the Confirm button in
-the UI, not the LLM, must trigger step 2.
+Phase 2 had an honest limit: the token proves the mechanics (single use, expiry, bound to the
+customer and the exact arguments), not that a human said yes, because the LLM saw the token
+and could call step 2 itself. Phase 4 closes it: SophiAgent never shows the LLM the token,
+hides confirmation_token from the tool schemas it sends, and refuses any tool call that
+carries one. The only way to step 2 is SophiAgent.confirm_action, which the backend calls
+when the customer presses Confirm. The token is also bound to its conversation.
 """
 
 import json
@@ -58,6 +60,7 @@ def two_step(
                 tool_name=tool_name,
                 args_json=args_json(args),
                 customer_id=ctx.customer_id,
+                conversation_id=ctx.conversation_id,
                 expires_at=ctx.now() + timedelta(minutes=TOKEN_MINUTES),
             )
         )
@@ -73,8 +76,13 @@ def two_step(
     action = ctx.session.scalars(
         select(PendingAction).where(PendingAction.token == args.confirmation_token)
     ).first()
-    # Another customer's or another tool's token gets the same answer as a made-up one.
-    if action is None or action.customer_id != ctx.customer_id or action.tool_name != tool_name:
+    # Another customer's, conversation's or tool's token gets the same answer as a made-up one.
+    if (
+        action is None
+        or action.customer_id != ctx.customer_id
+        or action.conversation_id != ctx.conversation_id
+        or action.tool_name != tool_name
+    ):
         return error("invalid_token", "This confirmation is not valid. Ask the customer again.")
     if ctx.now() >= action.expires_at:
         return error(

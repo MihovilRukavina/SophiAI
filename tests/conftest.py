@@ -6,9 +6,11 @@ import zlib
 from datetime import datetime
 
 import pytest
+from fake_llm import FakeLLM
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
+from agent.agent import SophiAgent
 from app.db import make_engine
 from app.models import Customer
 from app.seed import seed
@@ -17,11 +19,29 @@ from tools.context import ToolContext
 
 
 @pytest.fixture
-def session(tmp_path):
+def engine(tmp_path):
     engine = make_engine(tmp_path / "test.db")
     seed(engine)
+    return engine
+
+
+@pytest.fixture
+def session(engine):
     with Session(engine) as session:
         yield session
+
+
+@pytest.fixture
+def agent_for(engine, session):
+    """agent_for("Marko K.", *scripted responses) -> (SophiAgent, FakeLLM, conversation id)."""
+
+    def make(name: str, *responses):
+        llm = FakeLLM(*responses)
+        agent = SophiAgent(llm, sessionmaker(engine), model="claude-haiku-5-5")
+        customer_id = session.scalars(select(Customer.id).where(Customer.name == name)).one()
+        return agent, llm, agent.start_conversation(customer_id)
+
+    return make
 
 
 @pytest.fixture
